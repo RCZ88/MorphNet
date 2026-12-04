@@ -3,11 +3,9 @@ import math
 import random
 import time
 from dataclasses import dataclass, fields, field
-from typing import List
 from enum import Enum
 
 import numpy as np
-from numpy.f2py.auxfuncs import throw_error
 from numpy.random._examples.cffi.extending import rng
 
 # Define reusable rank-specific aliases (Python 3.12+)
@@ -38,6 +36,7 @@ class Network(DictAccessMixin):
         return n.layer_sizes[0]
     def getOutputLayerSize(self, n:Network)->int:
         return n.layer_sizes[-1]
+
 
 @dataclass
 class TrainConfig(DictAccessMixin):
@@ -196,6 +195,7 @@ class RType(Enum):
     BOTH = "BOTH"
     NONE = "NONE"
 
+
 class Regularization:
 
     def __init__(self, type:RType, lambda_value=None):
@@ -215,13 +215,67 @@ class Regularization:
             case RType.L2:
                 return self.lambda_value[0]/ 2 * sum_weights([np.square(weight) for weight in weights])
 
+def get_weight_shapes(layer_sizes:list[int])->list[tuple]:
+    return [(layer_sizes[i], layer_sizes[i+1]) for i in range(len(layer_sizes)-1)]
+
+
+class Momentum:
+    def __init__(self, on:bool, layer_sizes:list[int]|None = None, momentum:float = 0.9, lr:float = 0.001):
+        self.momentum = momentum
+        self.lr = lr
+        self.layer_index:int = 0
+        self.on = on
+        if layer_sizes is not None:
+            self.weight_shapes = get_weight_shapes(layer_sizes)
+            self.vw_t: list[Matrix] = [np.zeros(shape=s) for s in self.weight_shapes]
+            self.vb_t: list[Vector] = [np.zeros(shape=s) for s in layer_sizes]
+
+    def get_v_t(self, w_t:Matrix, b_t:Vector):
+
+        self.vw_t[self.layer_index] = self.momentum * self.vw_t[self.layer_index] - self.lr * w_t
+        self.vb_t[self.layer_index] = self.momentum * self.vb_t[self.layer_index] - self.lr * b_t
+        self.layer_index += 1
+        self.layer_index %= len(self.weight_shapes)
+        return self.vw_t[self.layer_index-1], self.vb_t[self.layer_index-1]
+
+    def get_transformed(self, w:Matrix, w_total:Matrix, b:Vector, b_total:Vector):
+        wt, bt = self.get_v_t(w_total, b_total)
+        return w + wt if self.on else (self.lr * w_total * -1) , b + bt if self.on else (self.lr * b_total * -1)
+
+
+    def set_lr(self, lr):
+        self.lr = lr
+
+
+class RMSProp:
+    def __init__(self, on:bool, decay_coef:float =0.6, epsilon:float = 1e-8, lr:float  = 0.002):
+        self.on = on
+        self.decay_coef = decay_coef
+        self.st_w = 0
+        self.st_b = 0
+        self.epsilon = epsilon
+        self.lr = lr
+
+    def update_st(self, dw:float, db:Vector):
+        self.st_w = self.decay_coef * self.st_w + (1 - self.decay_coef) * dw ** 2
+        self.st_b = self.decay_coef * self.st_b + (1 - self.decay_coef) * dw ** 2
+
+    def gets(self, cur_w, cur_b, dw, db):
+        self.update_st(dw, db)
+        w = cur_w - self.lr / (np.sqrt(self.st_w) + self.epsilon) * dw
+        b = cur_b - self.lr / (np.sqrt(self.st_b) + self.epsilon) * db
+        return w, b
+
+    def set_lr(self, lr:float):
+        self.lr = lr
+
 class CType(Enum):
     BY_VALUE = "BY_VALUE"
     BY_GLOBAL_NORM = "BY_GLOBAL_NORM"
     NONE = "NONE"
 
 class Clipping:
-    def __init__(self, c_type:CType, c_const:float):
+    def __init__(self, c_type:CType, c_const:float = 1.2345):
         if c_const < 0.0:
             raise ValueError("c_const can't be negative!")
         self.c_type = c_type
@@ -260,15 +314,22 @@ def relu_derivative(x):
 #x input matrix shape (a, m)
 #w weight matrix shape (b, a)
 #m is the batch size.
-def forward(x:Matrix|Vector, network:Network):
+def forward(x:Matrix|Vector, network:Network, norm = lambda x:x):
+
+
     Ws:list[Matrix] = network.weights #tensor: multiple weights matrix for each l+1 layers
     Bs:list[Vector] = network.biases
 
     curX:Matrix|Vector = x
+    if np.ndim(curX) == 1:
+        curX = norm(curX)
     for i in range(1, len(Ws)):
         network.zs[i] = Ws[i] @ curX + Bs[i]
+        if np.ndim(network.zs[i]) == 2:
+            norm(network.zs[i])
         network.activations[i] = relu(network.zs[i])
         curX = network.activations[i]
+
 
 
 def sum_weights(weights:list[Matrix])->float:
@@ -278,7 +339,9 @@ def sum_weights(weights:list[Matrix])->float:
 def backwards(eval:Matrix|Vector, network:Network, step:int,
               reg_config:Regularization = Regularization(RType.NONE),
               scheduler_config:Scheduler = NoScheduler(),
-              clipping:Clipping = Clipping(CType.NONE)):
+              clipping:Clipping = Clipping(CType.NONE),
+              momentum:Momentum = Momentum(on=False),
+              rms:RMSProp = RMSProp(on = False)):
     if eval.shape != network.activations[-1].shape:
         print(f"Shape Mismatch Error! Network LL:{network.activations[-1].shape} != Eval: {eval.shape}")
         return
@@ -297,6 +360,9 @@ def backwards(eval:Matrix|Vector, network:Network, step:int,
     dBs:list[Vector] = []
     m = As[0].shape[1]
     lr = scheduler_config.get_lr(step)
+    momentum.set_lr(lr)
+    rms.set_lr(lr)
+
     for i in range(len(Ws)-1, -1, -1):
         if network.size-i-1 == 0:
             loss = (As[i] - eval) / m
@@ -311,9 +377,19 @@ def backwards(eval:Matrix|Vector, network:Network, step:int,
 
     lastIndex = len(dWs) - 1
     dWs, dBs = clipping.get_wb(dWs, dBs)
+
+
     for i in range(lastIndex+1):
-        network.weights[lastIndex - i] -= lr * dWs[i]
-        network.biases[lastIndex - i] -= lr * dBs[i]
+        w, b = np.zeros_like(network.weights[lastIndex - i]), np.zeros_like(network.biases[lastIndex - i])
+        if momentum.on:
+            w, b = (momentum.get_transformed(network.weights[lastIndex - i], dWs,
+                                             network.biases[lastIndex - i], dBs))
+        if rms.on:
+            w, b = (rms.gets(w, b, dWs, dBs))
+
+        network.weights[lastIndex - i], network.biases[lastIndex - i] = w,b
+
+
 
 
 def validate(x:Matrix|Vector, y:Matrix|Vector, network:Network):
@@ -421,6 +497,20 @@ def lw_ca(lr_start, lr_max, lr_end, warmupAmount:int, totalEpoch:int, t:int)->fl
     return linear_warmup(lr_start, lr_max, warmupAmount, t) \
         if t > warmupAmount \
         else consineAnnealing(lr_max, lr_end, totalEpoch, t)
+
+
+def mm_norm(x:Vector|Matrix)->Vector|Matrix:
+    max_ = np.max(x, axis=0)
+    min_ = np.min(x, axis=0)
+    multiplier = min_ / (max_ - min_)
+    return x * multiplier
+
+def standardization(x:Vector|Matrix)->Vector|Matrix:
+    stddev = np.std(x, axis=0, ddof=1)
+    mean = np.mean(x)
+
+    return (x-mean)/stddev
+
 
 
 def run(do_config: DropOut = DropOut()):

@@ -5,12 +5,15 @@ set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
 add_executable(AIMLDL
-#        chineseSpy/intro.cpp
+        chineseSpy/intro.cpp
+        chineseSpy/Matrix.tpp
         chineseSpy/Matrix.cpp
-        chineseSpy/main.h
-        chineseSpy/Matrix.hpp
-        chineseSpy/main.cpp)
-
+        chineseSpy/main.cpp
+        #        chineseSpy/Matrix.cpp
+#        chineseSpy/main.h
+#        chineseSpy/Matrix.hpp
+#        chineseSpy/main.cpp)
+)
 add_executable(INTRO
         chineseSpy/intro.cpp
 )

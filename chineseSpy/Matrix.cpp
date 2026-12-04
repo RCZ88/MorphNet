@@ -3,11 +3,12 @@
 //
 
 #include "Matrix.hpp"
+#include "Matrix.tpp"
+
 #include <iostream>
 #include <expected>
 
 using namespace std;
-
 Matrix::Matrix(const int rows, const int cols)
     : rows(rows), cols(cols), data(rows * cols, 0.0f), rowStrides(cols), colStrides(1) {
     cout << "Created Matrix(" << rows << "x" << cols << ")" << endl;
@@ -68,6 +69,16 @@ Matrix Matrix::transform() const {
     return transform;
 }
 
+Matrix Matrix::operator+(const Matrix &other) const {
+    constexpr Add add;
+    auto result = this->operation(other, add);
+    if (result.has_value()) {
+        return result.value();
+    }
+    throw std::invalid_argument(result.error());
+}
+
+
 expected<Matrix, std::string> Matrix::multiply(const Matrix &other) const {
     if (other.rows != cols) {
         std::string error_msg("Invalid Shape! multiplying" + shapeString()  + " with " + other.shapeString());
@@ -90,6 +101,19 @@ expected<Matrix, std::string> Matrix::multiply(const Matrix &other) const {
 
 }
 
+Matrix Matrix::Hadamard(const Matrix &other) const {
+
+
+    constexpr OuterProd op;
+    auto result = operation(other, op);
+    if (result.has_value()) {
+        return result.value();
+    }
+    throw std::invalid_argument(result.error());
+
+}
+
+
 static expected<Matrix, std::string> operator*(const Matrix &self, const Matrix &other) {
     auto result = self.multiply(other);
     if (result.has_value()) {
@@ -99,43 +123,23 @@ static expected<Matrix, std::string> operator*(const Matrix &self, const Matrix 
 
 }
 
-expected<Matrix, std::string> Matrix::add(const Matrix &other) const {
-    if (rows != other.rows || cols != other.cols) {
-        return std::unexpected("Error: Shape Missmatch! " + shapeString() + " != " + other.shapeString());
-    }
-    Matrix added(rows, cols);
-    for (int i = 0; i < rows; i++) {
-        for (int j = 0; j < cols; j++) {
-            added.data[i * cols + j] += other.data[i * other.cols + j];
-        }
-    }
-    return added;
-}
 static expected<Matrix, std::string> operator+(const Matrix &self, const Matrix &other) {
-    auto result = self.add(other);
+    constexpr Add add;
+    auto result = self.operation(other, add);
     if (result.has_value()) {
         return result.value();
     }
     return std::unexpected(result.error());
 }
 
-expected<Matrix, std::string> Matrix::subtract(const Matrix &other) const {
-    if (rows != other.rows || cols != other.cols) {
-        return std::unexpected("Error: Shape Missmatch! " + shapeString() + " != " + other.shapeString());
-    }
-    Matrix added(rows, cols);
-    for (int i = 0; i < rows; i++) {
-        for (int j = 0; j < cols; j++) {
-            added.data[i * cols + j] -= other.data[i * other.cols + j];
-        }
-    }
-    return added;
-}
 
 static expected<Matrix, std::string> operator-(const Matrix &self, const Matrix &other) {
-    auto result = self.subtract(other);
+    const Subtract subtract;
+    auto result = self.operation(other, subtract);
     if (result.has_value()) {
         return result.value();
     }
     return std::unexpected(result.error());
 }
+
+
