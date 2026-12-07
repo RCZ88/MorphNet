@@ -5,6 +5,7 @@
 #include <expected>
 #include <string>
 #include <concepts>
+#include <cstdint>
 
 
 template<typename T>
@@ -17,6 +18,8 @@ private:
     std::vector<float> data;
     int rowStrides;
     int colStrides;
+
+
 public:
     Matrix(int rows, int cols);
     Matrix();
@@ -24,6 +27,8 @@ public:
     Matrix(const Matrix& other); // Copy constructor
     Matrix(Matrix&& other) noexcept;      // Move constructor
 
+    static constexpr int ROW = 0;
+    static constexpr int COL = 1;
 
     [[nodiscard]] int getRows() const;
 
@@ -39,20 +44,22 @@ public:
 
     Matrix operator+(const Matrix &other) const;
 
+    void insert(const unsigned int *index, float value);
+    void insert(uint32_t index, float value);
 
     std::expected<Matrix, std::string> multiply(const Matrix &other) const;
 
-    Matrix Hadamard(const Matrix &other) const;
+    [[nodiscard]] Matrix Hadamard(const Matrix &other) const;
+
+    template<Numeric T, class Operation>
+    Matrix operation(T num, Operation operation) const;
 
     template<class Operation>
     std::expected<Matrix, std::string> operation(const Matrix &other, Operation operation) const;
 
+    template<Numeric T, class Operation>
+    std::expected<Matrix, std::string> operation(T num, Operation operation);
+
     template<Numeric T>
     Matrix Hadamard(T number) const;
-
-
-    template<class T, class Operation>
-    std::expected<Matrix, std::string> operation(T num, Operation operation) const;
-
-
 };

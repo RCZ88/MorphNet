@@ -78,6 +78,23 @@ Matrix Matrix::operator+(const Matrix &other) const {
     throw std::invalid_argument(result.error());
 }
 
+void Matrix::insert(const unsigned int *index, const float value) {
+    if (index[ROW] < 0 || index[ROW] >= rows) {
+        throw std::out_of_range("Row Index out of range");
+    }
+    if (index[COL] < 0 || index[COL] >= cols) {
+        throw std::out_of_range("Column Index out of range");
+    }
+    this->data[index[ROW] * cols + index[COL]] = value;
+}
+
+void Matrix::insert(const uint32_t index, const float value) {
+    if (index < 0 || index >= getElementCount()) {
+        throw std::out_of_range("Index out of range");
+    }
+    this->data[index] = value;
+}
+
 
 expected<Matrix, std::string> Matrix::multiply(const Matrix &other) const {
     if (other.rows != cols) {

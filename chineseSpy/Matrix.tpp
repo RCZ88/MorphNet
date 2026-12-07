@@ -41,8 +41,20 @@ std::expected<Matrix, std::string> Matrix::operation(const Matrix &other, Operat
     return added;
 }
 
+template<Numeric T, class Operation>
+std::expected<Matrix, std::string> Matrix::operation(T num, Operation operation) {
+    Matrix operated(rows, cols);
+    for (int i = 0; i < rows; i++) {
+        for (int j = 0; j < cols; j++) {
+            operated.data[i * cols + j] =  operation(data[i * cols + j], num);
+        }
+    }
+    return operated;
+}
+
+
 template<Numeric T, typename Operation>
-std::expected<Matrix, std::string> Matrix::operation(const T num, Operation operation) const {
+Matrix Matrix::operation(const T num, Operation operation) const {
 
     Matrix added(rows, cols);
     for (int i = 0; i < rows; i++) {
@@ -76,11 +88,10 @@ static std::expected<Matrix, std::string> operator+(const Matrix &matrix, const 
 template <Numeric T>
 static std::expected<Matrix, std::string> operator-(const T number, const Matrix &matrix) {
     Subtract subtract;
-    auto res = matrix.operation(number, subtract);
-    if (res.has_value()) {
+    if (auto res = matrix.operation(number, subtract); res.has_value()) {
         return res.value();
     }
-    return std::unexpected(res.error);
+    throw std::logic_error("Unable to Multiply with Inputted Constant");
 }
 
 template <Numeric T>
