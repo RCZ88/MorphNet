@@ -24,4 +24,7 @@ add_executable(INTRO
 
 add_executable(JENSEN
     chineseSpy/helloAlice.cu
+        chineseSpy/Matrix.cpp
+        chineseSpy/Matrix.hpp
+        chineseSpy/Matrix.tpp
 )

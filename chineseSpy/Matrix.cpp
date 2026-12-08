@@ -7,6 +7,7 @@
 
 #include <iostream>
 #include <expected>
+#include <functional>
 
 using namespace std;
 Matrix::Matrix(const int rows, const int cols)
@@ -55,9 +56,20 @@ void Matrix::printMatrix() const {
     cout << "Rows: " << rows << "\nCols: " << cols << "\nTotal Elements: " << getElementCount() << endl;
 }
 
+
+std::vector<float> Matrix::getData() const {
+    return this->data;
+}
+
+void Matrix::setData(const std::vector<float> &input) {
+    this->data = input;
+}
+
 std::string Matrix::shapeString() const {
     return  "(" + std::to_string(rows) +  "x" + std::to_string(cols) + ")";
 }
+
+
 
 Matrix Matrix::transform() const {
     Matrix transform(cols, rows);
@@ -76,6 +88,30 @@ Matrix Matrix::operator+(const Matrix &other) const {
         return result.value();
     }
     throw std::invalid_argument(result.error());
+}
+
+void Matrix::toString(const bool print_shape) const {
+    for (int i = 0; i < rows; i++) {
+        cout << "[";
+        for (int j = 0; j < cols; j++) {
+            cout << data[i * cols + j] << " ";
+        }
+        cout << "]" << endl;
+    }
+    if (print_shape){cout << "(" << rows << "x" << cols << ")" << endl;}
+}
+
+static std::ostream &operator<<(std::ostream &os, const Matrix &matrix) {
+    const unsigned int rows = matrix.getRows();
+    const unsigned int cols = matrix.getCols();
+    for (int i = 0; i < rows; i++) {
+        os << "[";
+        for (int j = 0; j < cols; j++) {
+            os << matrix.getData()[i * cols + j] << " ";
+        }
+        os << "]" << endl;
+    }
+    return os;
 }
 
 void Matrix::insert(const unsigned int *index, const float value) {

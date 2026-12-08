@@ -1,4 +1,4 @@
-
+#pragma once
 #include <expected>
 #include <stdexcept>
 #include <string>
@@ -30,7 +30,7 @@ struct Subtract{
 template <typename Operation>
 std::expected<Matrix, std::string> Matrix::operation(const Matrix &other, Operation operation) const {
     if (rows != other.rows || cols != other.cols) {
-        return std::unexpected("Error: Shape Missmatch! " + shapeString() + " != " + other.shapeString());
+        return std::unexpected("Error: Shape Mismatch! " + shapeString() + " != " + other.shapeString());
     }
     Matrix added(rows, cols);
     for (int i = 0; i < rows; i++) {
@@ -40,6 +40,7 @@ std::expected<Matrix, std::string> Matrix::operation(const Matrix &other, Operat
     }
     return added;
 }
+
 
 template<Numeric T, class Operation>
 std::expected<Matrix, std::string> Matrix::operation(T num, Operation operation) {
@@ -104,6 +105,20 @@ static std::expected<Matrix, std::string> operator-(const Matrix &matrix, const 
     return std::unexpected(res.error);
 }
 
+template <Numeric T>
+void Matrix::of(const T *matrix) {
+    if (matrix == nullptr) {
+        throw std::invalid_argument("Matrix is null");
+    }
+
+    for (int i = 0; i < rows; i++) {
+        for (int j = 0; j < cols; j++) {
+            this->data[rows * cols + j] = matrix[i * cols + j];
+        }
+    }
+}
+
+template void Matrix::of(const float *matrix);
 template<Numeric T>
 Matrix Matrix::Hadamard(T number) const {
     constexpr OuterProd op;

@@ -25,6 +25,7 @@ public:
     Matrix();
     ~Matrix();
     Matrix(const Matrix& other); // Copy constructor
+
     Matrix(Matrix&& other) noexcept;      // Move constructor
 
     static constexpr int ROW = 0;
@@ -38,11 +39,15 @@ public:
 
     void printMatrix() const;
 
+    [[nodiscard]] std::vector<float> getData() const;
+    void setData(const std::vector<float>& input);
+
     [[nodiscard]] std::string shapeString() const;
 
     [[nodiscard]] Matrix transform() const;
 
     Matrix operator+(const Matrix &other) const;
+    void toString(bool print_shape = false) const;
 
     void insert(const unsigned int *index, float value);
     void insert(uint32_t index, float value);
@@ -57,9 +62,14 @@ public:
     template<class Operation>
     std::expected<Matrix, std::string> operation(const Matrix &other, Operation operation) const;
 
+    template<Numeric T>
+    void of(const T *matrix);
+
     template<Numeric T, class Operation>
     std::expected<Matrix, std::string> operation(T num, Operation operation);
 
     template<Numeric T>
     Matrix Hadamard(T number) const;
 };
+
+// #include "Matrix.tpp"
