@@ -101,11 +101,11 @@ void Matrix::toString(const bool print_shape) const {
     if (print_shape){cout << "(" << rows << "x" << cols << ")" << endl;}
 }
 
-static std::ostream &operator<<(std::ostream &os, const Matrix &matrix) {
+std::ostream &operator<<(std::ostream &os, const Matrix &matrix) {
     const unsigned int rows = matrix.getRows();
     const unsigned int cols = matrix.getCols();
     for (int i = 0; i < rows; i++) {
-        os << "[";
+        os << "[ ";
         for (int j = 0; j < cols; j++) {
             os << matrix.getData()[i * cols + j] << " ";
         }

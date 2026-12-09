@@ -18,25 +18,26 @@ __global__ void multiplyByTwo(const float* data, float* result, uint16_t size) {
     result[i] *= data[i] * 2.0f;
 }
 
-__device__ float dot_p(const float *a, const float *b, const unsigned int k, const unsigned int row, const unsigned int col, const unsigned int b_col_size) {
-    unsigned int i = blockIdx.x * blockDim.x + threadIdx.x;
+__device__ static void dot_p(const float *a, const float *b, const unsigned int k, const unsigned int row, const unsigned int col, const unsigned int b_col_size, float *result) {
+    const unsigned int i = blockIdx.z * blockDim.z + threadIdx.z;
 
-    float sum = 0.0f;
+    // float sum = 0.0f;
     if (i < k) {
-        printf("i: %d", i);
+        // printf("i: %d", i);
         // a[row][i] * b[i][col]
-        sum += a[row * k + (k+i)] * b[i * b_col_size + col];
+        atomicAdd(&result[row * b_col_size + col], a[row * k + i] * b[i * b_col_size + col]);
     }
-    return sum;
+    // return sum;
 }
 
-__global__ void multiply_gpu(const float *mat_a, const float *mat_b, const unsigned int m, const unsigned int n, const unsigned int k, float *result) {
+__global__ static void multiply_gpu(const float *mat_a, const float *mat_b, const unsigned int m, const unsigned int n, const unsigned int k, float *result) {
     const unsigned int col = blockIdx.x * blockDim.x + threadIdx.x;
     const unsigned int row = blockIdx.y * blockDim.y + threadIdx.y;
 
-    printf("Row: %d Col: %d \n", row, col);
+    // printf("Row: %d Col: %d \n", row, col);
     if (row < m && col < n) {
-        result[row * n + col] = dot_p (mat_a, mat_b, k, row, col, n);
+        result[row * n + col] = 0;
+        dot_p (mat_a, mat_b, k, row, col, n, result);
     }
 
 }
@@ -79,6 +80,7 @@ Matrix multiply(const Matrix &a, const Matrix &b) const {
 
     cudaFree(a_gpu);
     cudaFree(b_gpu);
+    free(cpu_res);
 
     return matrix;
 }
@@ -147,9 +149,12 @@ int main() {
     }
     m_b.setData(a);
 
+    std::cout << "Matrix A\n" << m_a << std::endl;
+    std::cout << "Matrix B\n" << m_b << std::endl;
     auto c = meth.multiply(m_a, m_b);
 
     cudaDeviceSynchronize();
+    std::cout << "Matrix C\n" << c << std::endl;
 
     return 0;
 }

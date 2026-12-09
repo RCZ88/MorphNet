@@ -65,11 +65,15 @@ public:
     template<Numeric T>
     void of(const T *matrix);
 
+
+
     template<Numeric T, class Operation>
     std::expected<Matrix, std::string> operation(T num, Operation operation);
 
     template<Numeric T>
     Matrix Hadamard(T number) const;
 };
+
+std::ostream &operator<<(std::ostream &os, const Matrix &matrix);
 
 // #include "Matrix.tpp"
