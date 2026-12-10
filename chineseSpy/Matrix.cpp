@@ -8,15 +8,16 @@
 #include <iostream>
 #include <expected>
 #include <functional>
+#include <pybind11/pybind11.h>
+
 
 using namespace std;
-Matrix::Matrix(const int rows, const int cols)
-    : rows(rows), cols(cols), data(rows * cols, 0.0f), rowStrides(cols), colStrides(1) {
+Matrix::Matrix(const unsigned int rows, const unsigned int cols, OperationMethod operationMethod)
+    : rows(rows), cols(cols), data(rows * cols, 0.0f), rowStrides(cols), colStrides(1), operationMethod(operationMethod) {
     cout << "Created Matrix(" << rows << "x" << cols << ")" << endl;
 }
-
 Matrix::Matrix()
-    : rows(0), cols(0), rowStrides(0), colStrides(1) {
+    : rows(0), cols(0), rowStrides(0), colStrides(1), operationMethod(SEQUENTIAL)  {
     cout << "Created Empty Matrix" << endl;
 }
 
@@ -24,30 +25,28 @@ Matrix::~Matrix() {
     cout << "Deleted Matrix(" << rows << "x" << cols << ")" << endl;
 }
 
-Matrix::Matrix(const Matrix &other) : rows(other.rows), cols(other.cols), rowStrides(other.rowStrides), colStrides(other.colStrides) {
+Matrix::Matrix(const Matrix &other) : rows(other.rows), cols(other.cols), rowStrides(other.rowStrides), colStrides(other.colStrides), operationMethod(SEQUENTIAL)  {
 }
 
 
-Matrix::Matrix(Matrix&& other) noexcept:
-    rows(other.rows),
-    cols(other.cols),
-    data(std::move(other.data)),
-    rowStrides(other.rowStrides),
-    colStrides(other.colStrides) {
-
+Matrix::Matrix(Matrix&& other) noexcept : rows(other.rows),
+                                          cols(other.cols),
+                                          data(std::move(other.data)),
+                                          rowStrides(other.rowStrides),
+                                          colStrides(other.colStrides), operationMethod() {
 }
 
 
-int Matrix::getRows() const {
+unsigned int Matrix::getRows() const {
     return rows;
 }
 
 
-int Matrix::getCols() const {
+unsigned int Matrix::getCols() const {
     return cols;
 }
 
-int Matrix::getElementCount() const {
+unsigned int Matrix::getElementCount() const {
     return rows * cols;
 }
 
@@ -83,11 +82,22 @@ Matrix Matrix::transform() const {
 
 Matrix Matrix::operator+(const Matrix &other) const {
     constexpr Add add;
-    auto result = this->operation(other, add);
-    if (result.has_value()) {
-        return result.value();
+    switch (this->operationMethod) {
+        case SEQUENTIAL: {
+            auto result = this->operation(other, add);
+            if (result.has_value()) {
+                return result.value();
+            }
+            throw std::invalid_argument(result.error());
+        }
+
+        case PARALLEL: {
+            return operation_kernel(*this, other);
+        }
+
     }
-    throw std::invalid_argument(result.error());
+
+    throw std::invalid_argument("Operation Method has not been initialized!");
 }
 
 void Matrix::toString(const bool print_shape) const {

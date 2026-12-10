@@ -27,6 +27,11 @@ struct Subtract{
     }
 };
 
+template<Numeric T>
+Matrix::Matrix(const unsigned int rows, const unsigned int cols, T *data, const OperationMethod operationMethod):
+rows(rows), cols(cols), data(std::vector<float>(data, data+rows*cols)), operationMethod(operationMethod)
+{}
+
 template <typename Operation>
 std::expected<Matrix, std::string> Matrix::operation(const Matrix &other, Operation operation) const {
     if (rows != other.rows || cols != other.cols) {
@@ -104,6 +109,8 @@ static std::expected<Matrix, std::string> operator-(const Matrix &matrix, const 
     }
     return std::unexpected(res.error);
 }
+
+
 
 template <Numeric T>
 void Matrix::of(const T *matrix) {

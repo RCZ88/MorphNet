@@ -11,17 +11,26 @@
 template<typename T>
 concept Numeric = std::integral<T> || std::floating_point<T>;
 
+typedef enum {
+    SEQUENTIAL,
+    PARALLEL
+}OperationMethod;
+
 class Matrix {
 private:
-    int rows;
-    int cols;
+    unsigned int rows;
+    unsigned int cols;
     std::vector<float> data;
-    int rowStrides;
-    int colStrides;
+    unsigned int rowStrides{};
+    int colStrides{};
+    OperationMethod operationMethod;
 
 
 public:
-    Matrix(int rows, int cols);
+    // Matrix(unsigned int rows, unsigned int cols);
+
+    Matrix(unsigned int rows, unsigned int cols, OperationMethod operationMethod = PARALLEL);
+
     Matrix();
     ~Matrix();
     Matrix(const Matrix& other); // Copy constructor
@@ -31,11 +40,15 @@ public:
     static constexpr int ROW = 0;
     static constexpr int COL = 1;
 
-    [[nodiscard]] int getRows() const;
+    [[nodiscard]] unsigned int getRows() const;
 
-    [[nodiscard]] int getCols() const;
+    [[nodiscard]] unsigned int getCols() const;
 
-    [[nodiscard]] int getElementCount() const;
+    [[nodiscard]] unsigned int getElementCount() const;
+
+    Matrix multiply_kernel(const Matrix &a, const Matrix &b) const;
+
+    Matrix operation_kernel(const Matrix &a, const Matrix &b) const;
 
     void printMatrix() const;
 
@@ -58,6 +71,10 @@ public:
 
     template<Numeric T, class Operation>
     Matrix operation(T num, Operation operation) const;
+
+
+    template<Numeric T>
+    Matrix(unsigned int rows, unsigned int cols,T *data, OperationMethod operationMethod = PARALLEL );
 
     template<class Operation>
     std::expected<Matrix, std::string> operation(const Matrix &other, Operation operation) const;

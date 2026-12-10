@@ -1,0 +1,1 @@
+/usr/bin/c++ -Wl,--dependency-file=CMakeFiles/AIMLDL.dir/link.d CMakeFiles/AIMLDL.dir/chineseSpy/Matrix.cpp.o CMakeFiles/AIMLDL.dir/chineseSpy/main.cpp.o -o AIMLDL
