@@ -12,12 +12,12 @@
 
 
 using namespace std;
-Matrix::Matrix(const unsigned int rows, const unsigned int cols, OperationMethod operationMethod)
+Matrix::Matrix(const unsigned int rows, const unsigned int cols, ProcessingMethod operationMethod)
     : rows(rows), cols(cols), data(rows * cols, 0.0f), rowStrides(cols), colStrides(1), operationMethod(operationMethod) {
     cout << "Created Matrix(" << rows << "x" << cols << ")" << endl;
 }
 Matrix::Matrix()
-    : rows(0), cols(0), rowStrides(0), colStrides(1), operationMethod(SEQUENTIAL)  {
+    : rows(0), cols(0), colStrides(1), operationMethod(SEQUENTIAL)  {
     cout << "Created Empty Matrix" << endl;
 }
 
@@ -81,14 +81,14 @@ Matrix Matrix::transform() const {
 }
 
 Matrix Matrix::operator+(const Matrix &other) const {
-    constexpr Add add;
+    constexpr Operations::Add add;
     switch (this->operationMethod) {
         case SEQUENTIAL: {
             auto result = this->operation(other, add);
             if (result.has_value()) {
                 return result.value();
             }
-            throw std::invalid_argument(result.error());
+            std::rethrow_exception(result.error());
         }
 
         case PARALLEL: {
@@ -142,11 +142,13 @@ void Matrix::insert(const uint32_t index, const float value) {
 }
 
 
-expected<Matrix, std::string> Matrix::multiply(const Matrix &other) const {
+expected<Matrix, exception_ptr> Matrix::multiply(const Matrix &other) const {
     if (other.rows != cols) {
-        std::string error_msg("Invalid Shape! multiplying" + shapeString()  + " with " + other.shapeString());
-        // throw std::invalid_argument("Matrix multiply only supports the same dimension");
-        return std::unexpected(error_msg);
+        try {
+            throw std::invalid_argument("Invalid Shape! multiplying" + shapeString()  + " with " + other.shapeString());
+        }catch (...) {
+            return std::unexpected(std::current_exception());
+        }
     }
     Matrix multiplied(rows, other.cols);
     for (int i = 0; i < rows; i++) {
@@ -167,42 +169,42 @@ expected<Matrix, std::string> Matrix::multiply(const Matrix &other) const {
 Matrix Matrix::Hadamard(const Matrix &other) const {
 
 
-    constexpr OuterProd op;
+    constexpr Operations::OuterProd op;
     auto result = operation(other, op);
     if (result.has_value()) {
         return result.value();
     }
-    throw std::invalid_argument(result.error());
+    std::rethrow_exception(result.error());
 
 }
 
 
-static expected<Matrix, std::string> operator*(const Matrix &self, const Matrix &other) {
+static Matrix operator*(const Matrix &self, const Matrix &other) {
     auto result = self.multiply(other);
     if (result.has_value()) {
         return result.value();
     }
-    return std::unexpected(result.error());
+    std::rethrow_exception(result.error());
 
 }
 
-static expected<Matrix, std::string> operator+(const Matrix &self, const Matrix &other) {
-    constexpr Add add;
+static Matrix operator+(const Matrix &self, const Matrix &other) {
+    constexpr Operations::Add add;
     auto result = self.operation(other, add);
     if (result.has_value()) {
         return result.value();
     }
-    return std::unexpected(result.error());
+    std::rethrow_exception(result.error());
 }
 
 
-static expected<Matrix, std::string> operator-(const Matrix &self, const Matrix &other) {
-    const Subtract subtract;
+static Matrix operator-(const Matrix &self, const Matrix &other) {
+    const Operations::Subtract subtract;
     auto result = self.operation(other, subtract);
     if (result.has_value()) {
         return result.value();
     }
-    return std::unexpected(result.error());
+    std::rethrow_exception(result.error());
 }
 
 

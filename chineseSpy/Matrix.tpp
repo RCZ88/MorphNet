@@ -6,36 +6,21 @@
 #include "Matrix.hpp"
 
 
-struct OuterProd {
-    template <typename T >
-    float operator()(T a, T b){
-        return a * b;
-    }
-};
-
-struct Add {
-    template <typename T >
-    float operator()(T a, T b) {
-        return a + b;
-    }
-};
-
-struct Subtract{
-    template <typename T >
-    float operator()(T a, T b) {
-        return a - b;
-    }
-};
 
 template<Numeric T>
-Matrix::Matrix(const unsigned int rows, const unsigned int cols, T *data, const OperationMethod operationMethod):
+Matrix::Matrix(const unsigned int rows, const unsigned int cols, T *data, const ProcessingMethod operationMethod):
 rows(rows), cols(cols), data(std::vector<float>(data, data+rows*cols)), operationMethod(operationMethod)
 {}
 
-template <typename Operation>
-std::expected<Matrix, std::string> Matrix::operation(const Matrix &other, Operation operation) const {
+template <Operations::OperationTypes OT>
+std::expected<Matrix, std::exception_ptr> Matrix::operation(const Matrix &other, OT operation) const {
     if (rows != other.rows || cols != other.cols) {
-        return std::unexpected("Error: Shape Mismatch! " + shapeString() + " != " + other.shapeString());
+        try {
+            throw std::invalid_argument("Matrix size does not match matrix size");
+        }catch (...) {
+            return std::unexpected(std::current_exception());
+        }
+
     }
     Matrix added(rows, cols);
     for (int i = 0; i < rows; i++) {
@@ -47,8 +32,15 @@ std::expected<Matrix, std::string> Matrix::operation(const Matrix &other, Operat
 }
 
 
-template<Numeric T, class Operation>
-std::expected<Matrix, std::string> Matrix::operation(T num, Operation operation) {
+template<Numeric T, Operations::OperationTypes OT>
+std::expected<Matrix, std::exception_ptr> Matrix::operation(const T num, OT operation) const {
+    if (rows == 0 || cols == 0) {
+        try {
+            throw std::invalid_argument("Matrix is null");
+        }catch (...) {
+            return std::unexpected(std::current_exception());
+        }
+    }
     Matrix operated(rows, cols);
     for (int i = 0; i < rows; i++) {
         for (int j = 0; j < cols; j++) {
@@ -58,22 +50,9 @@ std::expected<Matrix, std::string> Matrix::operation(T num, Operation operation)
     return operated;
 }
 
-
-template<Numeric T, typename Operation>
-Matrix Matrix::operation(const T num, Operation operation) const {
-
-    Matrix added(rows, cols);
-    for (int i = 0; i < rows; i++) {
-        for (int j = 0; j < cols; j++) {
-            added.data[i * cols + j] =  operation(data[i * cols + j], num);
-        }
-    }
-    return added;
-}
-
 template <Numeric T>
-static std::expected<Matrix, std::string> operator+(const T number, const Matrix &matrix) {
-    Add add;
+static Matrix operator+(const T number, const Matrix &matrix) {
+    Operations::Add add;
     auto res = matrix.operation(number, add);
     if (res.has_value()) {
         return res.value();
@@ -82,18 +61,18 @@ static std::expected<Matrix, std::string> operator+(const T number, const Matrix
 }
 
 template <Numeric T>
-static std::expected<Matrix, std::string> operator+(const Matrix &matrix, const T number) {
-    Add add;
+static Matrix operator+(const Matrix &matrix, const T number) {
+    Operations::Add add;
     auto res = matrix.operation(number, add);
     if (res.has_value()) {
         return res.value();
     }
-    return std::unexpected(res.error);
+    throw std::unexpected(res.error);
 }
 
 template <Numeric T>
-static std::expected<Matrix, std::string> operator-(const T number, const Matrix &matrix) {
-    Subtract subtract;
+static Matrix operator-(const T number, const Matrix &matrix) {
+    Operations::Subtract subtract;
     if (auto res = matrix.operation(number, subtract); res.has_value()) {
         return res.value();
     }
@@ -102,7 +81,7 @@ static std::expected<Matrix, std::string> operator-(const T number, const Matrix
 
 template <Numeric T>
 static std::expected<Matrix, std::string> operator-(const Matrix &matrix, const T number) {
-    Subtract subtract;
+    Operations::Subtract subtract;
     auto res = matrix.operation(number, subtract);
     if (res.has_value()) {
         return res.value();
@@ -128,12 +107,12 @@ void Matrix::of(const T *matrix) {
 template void Matrix::of(const float *matrix);
 template<Numeric T>
 Matrix Matrix::Hadamard(T number) const {
-    constexpr OuterProd op;
+    constexpr Operations::OuterProd op;
     return this->operation(number, op);
 }
 template<Numeric T>
 static Matrix Hadamard(T number, const Matrix &matrix) {
-    constexpr OuterProd op;
+    constexpr Operations::OuterProd op;
     return matrix.operation(number, op);
 }
 

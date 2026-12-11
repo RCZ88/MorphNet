@@ -73,17 +73,45 @@ __global__ static void operation_gpu(const float *mat_a, const float *mat_b, con
 
 }
 
-typedef struct Matrices {
-    float *a;
-    float *b;
-    float *cpu_res;
-    size_t size_c;
-    float *result;
 
-    Matrices(float *a_gpu, float *b_gpu): a(a_gpu), b(b_gpu){
-
+static dim3 get_block_dim(const Matrix &a, const Matrix &b, const KernelSetup ks) {
+    switch (ks) {
+        case MATMUL: {
+            return {b.getCols(), 1, a.getCols()};
+        }
+        case STD_OPER: {
+            return {b.getCols(), a.getRows(), a.getCols()};
+        }
     }
-    Matrices(const Matrix &a, const Matrix &b) {
+
+    throw std::invalid_argument("Invalid Kernel Setup");
+}
+
+static dim3 get_grid_dim(const Matrix *a, const Matrix *b, KernelSetup ks) {
+    const unsigned int row = a->getRows();
+    const unsigned int  col = b->getCols();
+    switch (ks) {
+        case MATMUL: {
+            return {(col + 31)/32, row, (a->getCols() + 31)/32};
+        }
+        case STD_OPER: {
+            return {(col + 31)/32, (row + 31)/32, (a->getCols() + 31)/32};
+        }
+    }
+    throw std::invalid_argument("invalid kernel setup!");
+}
+
+typedef struct Matrices {
+    float *a = nullptr;
+    float *b = nullptr;
+    float *cpu_res = nullptr;
+    size_t size_c;
+    float *result = nullptr;
+    dim3 blockDim;
+    dim3 gridDim;
+
+
+    Matrices(const Matrix &a, const Matrix &b, const KernelSetup ks, const std::initializer_list<MatrixGpuDebug> debugs = {}) {
         size_c = static_cast<int>(std::ceil(a.getRows() * b.getCols()));
         cudaMalloc(&result, size_c * sizeof(float));
 
@@ -92,11 +120,63 @@ typedef struct Matrices {
 
         cudaMemcpy(this->a, a.getData().data(), a.getElementCount() * sizeof(float), cudaMemcpyHostToDevice);
         cudaMemcpy(this->b, b.getData().data(), b.getElementCount() * sizeof(float), cudaMemcpyHostToDevice);
+
+        blockDim = get_block_dim(a, b, ks);
+        gridDim = get_grid_dim(&a,&b, ks);
+
+        if (!empty(debugs)) {
+            print_debug(debugs);
+        }
     }
     ~Matrices() {
         free(a);
         free(b);
         free(cpu_res);
+    }
+
+    void print_debug(const std::initializer_list<MatrixGpuDebug> debugs) {
+
+        bool complete = false;
+        for (MatrixGpuDebug debug : debugs) {
+            if (complete == true) {
+                break;
+            }
+            switch (debug) {
+                case COMPLETE: {
+                    complete = true;
+                    print_debug({VOLUME, XYZ, TOTAL_ITER});
+                }
+                case VOLUME: {
+                    std::cout << "Block Volume: " << get_block_vol() << std::endl;
+                    std::cout << "Grid Volume: " << get_grid_vol() << std::endl;
+                    break;
+                }
+                case XYZ: {
+                    std::cout << "Block Dimensions X:"<< blockDim.x << " Y:" << blockDim.y << " Z:" << blockDim.z << std::endl;
+                    std::cout << "Grid Dimensions X:" << gridDim.x << " Y:" << gridDim.y << " Z: " << gridDim.z << std::endl;
+                    break;
+                }
+                case X: {
+                    std::cout << "BLOCK X:" << blockDim.x << "\n GRID X" << gridDim.x;
+                }
+                case Y: {
+                    std::cout << "BLOCK X:" << blockDim.y << "\n GRID X" << gridDim.y;
+                }
+                case Z: {
+                    std::cout << "BLOCK X:" << blockDim.z << "\n GRID X" << gridDim.z;
+                }
+                case TOTAL_ITER: {
+                    std::cout << "Total Iterations" << get_block_vol() * get_grid_vol() << std::endl;
+                }
+            }
+        }
+    }
+
+    [[nodiscard]] unsigned int get_block_vol() const {
+        return blockDim.x * gridDim.y * gridDim.z;
+    }
+    [[nodiscard]] unsigned int get_grid_vol() const {
+        return gridDim.x * gridDim.y * gridDim.z;
     }
 
      float *gpu_to_cpu() {
@@ -109,75 +189,35 @@ typedef struct Matrices {
 
 }MatrixKernel;
 
-/*
-static Matrices cpu_to_gpu(const Matrix &a, const Matrix &b) {
-    float *a_gpu = nullptr;
-    float *b_gpu = nullptr;
 
-    cudaMalloc(&a_gpu, a.getElementCount() * sizeof(float));
-    cudaMalloc(&b_gpu, b.getElementCount() * sizeof(float));
-
-    cudaMemcpy(a_gpu, a.getData().data(), a.getElementCount() * sizeof(float), cudaMemcpyHostToDevice);
-    cudaMemcpy(b_gpu, b.getData().data(), b.getElementCount() * sizeof(float), cudaMemcpyHostToDevice);
-
-    return {a_gpu, b_gpu};
-}
-*/
-
-class Meth {
-    // dim3 grid;
-
-public :
-Meth(const int vx) {
-
-}
+Matrix Matrix::multiply_kernel(const Matrix &a, const Matrix &b) {
 
 
-};
-
-[[nodiscard]] static dim3 get_block_dim(const Matrix &a, const Matrix &b) {
-    return {b.getCols(), 1, a.getCols()};
-}
-
-static dim3 get_grid_dim(const Matrix *a, const Matrix *b) {
-    const unsigned int row = a->getRows();
-    const unsigned int  col = b->getCols();
-    return {(col + 31)/32, row, (a->getCols() + 31)/32};
-}
-
-
-Matrix Matrix::multiply_kernel(const Matrix &a, const Matrix &b) const {
-
-
-    MatrixKernel matrices(a, b);
-
-    dim3 blockDim = get_block_dim(a, b);
-    std::cout << "Block Dimensions X:"<< blockDim.x << " Y:" << blockDim.y << " Z:" << blockDim.z << std::endl;
-    unsigned int blockVol = blockDim.x * blockDim.y * blockDim.z;
-    std::cout << "Block Volume: " << blockVol << std::endl;
-    dim3 gridDim = get_grid_dim(&a,&b);
-    std::cout << "Grid Dimensions X:" << gridDim.x << " Y:" << gridDim.y << " Z: " << gridDim.z << std::endl;
-    unsigned int gridVol =  gridDim.x * gridDim.y * gridDim.z;
-    std::cout << "Grid Volume: " << gridVol << std::endl;
-
-    std::cout << "Total Iterations" << blockVol * gridVol << std::endl;
+    MatrixKernel mk(a, b, MATMUL, {COMPLETE});
 
     multiply_gpu<<<
-        gridDim,
-        blockDim,
+        mk.gridDim,
+        mk.blockDim,
         a.getCols()>>>
-    (matrices.a, matrices.b, a.getRows(), b.getCols(), a.getCols(), matrices.result);
+    (mk.a, mk.b, a.getRows(), b.getCols(), a.getCols(), mk.result);
 
     cudaDeviceSynchronize();
 
 
-    float *cpu_res = matrices.gpu_to_cpu();
+    float *cpu_res = mk.gpu_to_cpu();
 
     return {a.getRows(), b.getCols(), cpu_res};
 }
- Matrix Matrix::operation_kernel(const Matrix &a, const Matrix &b)const {
-    MatrixKernel matrices(a, b);
+ Matrix Matrix::operation_kernel(const Matrix &a, const Matrix &b) {
+    MatrixKernel mk(a, b, STD_OPER, {COMPLETE});
 
+    operation_gpu<<<mk.gridDim, mk.blockDim>>>(mk.a, mk.b, a.getRows(), b.getCols(), a.getCols(), mk.result);
+
+    cudaDeviceSynchronize();
+
+    float *cpu_res = mk.gpu_to_cpu();
+
+    return {a.getRows(), a.getCols(), cpu_res};
 }
 
 inline void checkCuda(
@@ -224,7 +264,7 @@ int main() {
     // }
     // dim3 block(vx, vx);
     // dim3 grid((a_size[0] + vx-1)/vx, (b_size[1] + vx-1)/vx);
-    Meth meth(16);
+    // Meth meth(16);
 
     std::vector<float> a(m_a.getElementCount());
     std::uniform_real_distribution dist(0.01f, 5.55f);
@@ -240,10 +280,10 @@ int main() {
 
     std::cout << "Matrix A\n" << m_a << std::endl;
     std::cout << "Matrix B\n" << m_b << std::endl;
-    auto c = multiply_kernel(m_a, m_b);
+    // auto c = multiply_kernel(m_a, m_b);
 
     cudaDeviceSynchronize();
-    std::cout << "Matrix C\n" << c << std::endl;
+    // std::cout << "Matrix C\n" << c << std::endl;
 
     return 0;
 }

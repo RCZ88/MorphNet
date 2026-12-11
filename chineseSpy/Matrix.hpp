@@ -6,16 +6,60 @@
 #include <string>
 #include <concepts>
 #include <cstdint>
+#include <expected>
+#include <bits/exception_ptr.h>
 
 
 template<typename T>
 concept Numeric = std::integral<T> || std::floating_point<T>;
 
-typedef enum {
+enum ProcessingMethod{
     SEQUENTIAL,
     PARALLEL
-}OperationMethod;
+};
 
+enum KernelSetup{
+    MATMUL,
+    STD_OPER
+};
+
+enum MatrixGpuDebug {
+    VOLUME,
+    XYZ,
+    X, Y, Z,
+    TOTAL_ITER,
+    COMPLETE,
+};
+
+namespace Operations {
+    struct OuterProd {
+        template <typename T >
+        float operator()(T a, T b){
+            return a * b;
+        }
+    };
+
+    struct Add {
+        template <typename T >
+        float operator()(T a, T b) {
+            return a + b;
+        }
+    };
+
+    struct Subtract{
+        template <typename T >
+        float operator()(T a, T b) {
+            return a - b;
+        }
+    };
+
+    template <typename T >
+    concept OperationTypes =
+        std::same_as<T, OuterProd> ||
+        std::same_as<T, Add> ||
+        std::same_as<T, Subtract>;
+
+}
 class Matrix {
 private:
     unsigned int rows;
@@ -23,19 +67,22 @@ private:
     std::vector<float> data;
     unsigned int rowStrides{};
     int colStrides{};
-    OperationMethod operationMethod;
+    ProcessingMethod operationMethod;
 
 
 public:
     // Matrix(unsigned int rows, unsigned int cols);
 
-    Matrix(unsigned int rows, unsigned int cols, OperationMethod operationMethod = PARALLEL);
+    Matrix(unsigned int rows, unsigned int cols, ProcessingMethod operationMethod = PARALLEL);
 
     Matrix();
     ~Matrix();
     Matrix(const Matrix& other); // Copy constructor
 
     Matrix(Matrix&& other) noexcept;      // Move constructor
+
+
+
 
     static constexpr int ROW = 0;
     static constexpr int COL = 1;
@@ -46,9 +93,9 @@ public:
 
     [[nodiscard]] unsigned int getElementCount() const;
 
-    Matrix multiply_kernel(const Matrix &a, const Matrix &b) const;
+    [[nodiscard]] static Matrix multiply_kernel(const Matrix &a, const Matrix &b);
 
-    Matrix operation_kernel(const Matrix &a, const Matrix &b) const;
+    static Matrix operation_kernel(const Matrix &a, const Matrix &b);
 
     void printMatrix() const;
 
@@ -65,27 +112,22 @@ public:
     void insert(const unsigned int *index, float value);
     void insert(uint32_t index, float value);
 
-    std::expected<Matrix, std::string> multiply(const Matrix &other) const;
+    std::expected<Matrix, std::exception_ptr> multiply(const Matrix &other) const;
 
     [[nodiscard]] Matrix Hadamard(const Matrix &other) const;
 
-    template<Numeric T, class Operation>
-    Matrix operation(T num, Operation operation) const;
-
 
     template<Numeric T>
-    Matrix(unsigned int rows, unsigned int cols,T *data, OperationMethod operationMethod = PARALLEL );
+    Matrix(unsigned int rows, unsigned int cols,T *data, ProcessingMethod operationMethod = PARALLEL );
 
-    template<class Operation>
-    std::expected<Matrix, std::string> operation(const Matrix &other, Operation operation) const;
+    template<Operations::OperationTypes OT>
+    std::expected<Matrix, std::exception_ptr> operation(const Matrix &other, OT operation) const;
+
+    template<Numeric T, Operations::OperationTypes OT>
+    std::expected<Matrix, std::exception_ptr> operation(T num, OT operation) const;
 
     template<Numeric T>
     void of(const T *matrix);
-
-
-
-    template<Numeric T, class Operation>
-    std::expected<Matrix, std::string> operation(T num, Operation operation);
 
     template<Numeric T>
     Matrix Hadamard(T number) const;
