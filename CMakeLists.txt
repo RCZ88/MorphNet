@@ -1,43 +1,56 @@
 cmake_minimum_required(VERSION 4.3)
+
 project(AIMLDL LANGUAGES CXX CUDA)
 
 set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
-set(CMAKE_CUDA_STANDARD 20)
-set(CMAKE_CUDA_STANDARD_REQUIRED ON)
+
+set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
+
+# Python and pybind11
+set(PYBIND11_FINDPYTHON ON)
 
 find_package(Python COMPONENTS Interpreter Development.Module REQUIRED)
 find_package(pybind11 CONFIG REQUIRED)
 
+
+# Main C++ executable
 add_executable(AIMLDL
-#        chineseSpy/intro.cpp
-        chineseSpy/Matrix.tpp
         chineseSpy/Matrix.cpp
         chineseSpy/main.cpp
-#        chineseSpy/helloAlice.cu
-        #        chineseSpy/Matrix.cpp
-#        chineseSpy/main.h
-#        chineseSpy/Matrix.hpp
-#        chineseSpy/main.cpp)
 )
+
+target_include_directories(AIMLDL PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/chineseSpy
+)
+
+
+# Intro executable
 add_executable(INTRO
         chineseSpy/intro.cpp
 )
 
 
+# Python extension module
 pybind11_add_module(backend
-    chineseSpy/Matrix.cpp
-        chineseSpy/Matrix.hpp
+        chineseSpy/bridge.cpp
+        chineseSpy/Matrix.cpp
         chineseSpy/Matrix.tpp
         chineseSpy/helloAlice.cu
 )
 
-add_executable(JENSEN
-    chineseSpy/helloAlice.cu
-        chineseSpy/Matrix.cpp
-        chineseSpy/Matrix.hpp
-        chineseSpy/Matrix.tpp
+target_include_directories(backend PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/chineseSpy
 )
 
-target_link_libraries(JENSEN PRIVATE pybind11::headers)
+
+# CUDA executable
+add_executable(JENSEN
+        chineseSpy/helloAlice.cu
+        chineseSpy/Matrix.cpp
+)
+
+target_include_directories(JENSEN PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/chineseSpy
+)

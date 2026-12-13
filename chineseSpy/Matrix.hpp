@@ -6,9 +6,13 @@
 #include <string>
 #include <concepts>
 #include <cstdint>
-#include <expected>
 #include <bits/exception_ptr.h>
 
+#ifdef __CUDACC__
+    #define MORPH_HOST_DEVICE __host__ __device__
+#else
+    #define MORPH_HOST_DEVICE
+#endif
 
 template<typename T>
 concept Numeric = std::integral<T> || std::floating_point<T>;
@@ -20,7 +24,9 @@ enum ProcessingMethod{
 
 enum KernelSetup{
     MATMUL,
-    STD_OPER
+    STD_OPER,
+    DOT,
+
 };
 
 enum MatrixGpuDebug {
@@ -31,24 +37,30 @@ enum MatrixGpuDebug {
     COMPLETE,
 };
 
+
+inline constexpr unsigned int MAX_THREAD = 32;
+
 namespace Operations {
     struct OuterProd {
         template <typename T >
-        float operator()(T a, T b){
+        MORPH_HOST_DEVICE
+        float operator()(T a, T b) const{
             return a * b;
         }
     };
 
     struct Add {
         template <typename T >
-        float operator()(T a, T b) {
+        MORPH_HOST_DEVICE
+        float operator()(T a, T b) const{
             return a + b;
         }
     };
 
     struct Subtract{
         template <typename T >
-        float operator()(T a, T b) {
+        MORPH_HOST_DEVICE
+        float operator()(T a, T b) const{
             return a - b;
         }
     };
@@ -60,8 +72,8 @@ namespace Operations {
         std::same_as<T, Subtract>;
 
 }
+
 class Matrix {
-private:
     unsigned int rows;
     unsigned int cols;
     std::vector<float> data;
@@ -95,7 +107,14 @@ public:
 
     [[nodiscard]] static Matrix multiply_kernel(const Matrix &a, const Matrix &b);
 
-    static Matrix operation_kernel(const Matrix &a, const Matrix &b);
+    template <Operations::OperationTypes OT>
+    [[nodiscard]] static Matrix operation_kernel(const Matrix &a, const Matrix &b, OT ot);
+
+    template<Numeric T>
+    static T dot(const Matrix &a, const Matrix &b);
+
+    template<Numeric T>
+    T dot(const Matrix& other);
 
     void printMatrix() const;
 
@@ -106,15 +125,13 @@ public:
 
     [[nodiscard]] Matrix transform() const;
 
-    Matrix operator+(const Matrix &other) const;
+    // Matrix operator+(const Matrix &other) const;
     void toString(bool print_shape = false) const;
 
     void insert(const unsigned int *index, float value);
     void insert(uint32_t index, float value);
 
     std::expected<Matrix, std::exception_ptr> multiply(const Matrix &other) const;
-
-    [[nodiscard]] Matrix Hadamard(const Matrix &other) const;
 
 
     template<Numeric T>
@@ -129,8 +146,29 @@ public:
     template<Numeric T>
     void of(const T *matrix);
 
+    // template<Numeric T>
+    // Matrix Hadamard(T number) const;
+
+    Matrix operator%(const Matrix &other) const;
+
+    Matrix operator*(const Matrix &other) const;
     template<Numeric T>
-    Matrix Hadamard(T number) const;
+    Matrix operator*(T number)const;
+    template<Numeric T>
+    friend Matrix operator*(T number, const Matrix &matrix);
+
+    Matrix operator+(const Matrix &other) const;
+    template <Numeric T>
+    Matrix operator+(T number) const;
+    template <Numeric T>
+    friend Matrix operator+(T number, const Matrix &matrix);
+
+    Matrix operator-(const Matrix &other) const;
+    template <Numeric T>
+    Matrix operator-(T number) const;
+    template <Numeric T>
+    friend Matrix operator-(T number, const Matrix &matrix);
+
 };
 
 std::ostream &operator<<(std::ostream &os, const Matrix &matrix);

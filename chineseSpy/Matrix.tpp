@@ -5,14 +5,14 @@
 
 #include "Matrix.hpp"
 
-
+using namespace Operations;
 
 template<Numeric T>
 Matrix::Matrix(const unsigned int rows, const unsigned int cols, T *data, const ProcessingMethod operationMethod):
 rows(rows), cols(cols), data(std::vector<float>(data, data+rows*cols)), operationMethod(operationMethod)
 {}
 
-template <Operations::OperationTypes OT>
+template <OperationTypes OT>
 std::expected<Matrix, std::exception_ptr> Matrix::operation(const Matrix &other, OT operation) const {
     if (rows != other.rows || cols != other.cols) {
         try {
@@ -32,7 +32,7 @@ std::expected<Matrix, std::exception_ptr> Matrix::operation(const Matrix &other,
 }
 
 
-template<Numeric T, Operations::OperationTypes OT>
+template<Numeric T, OperationTypes OT>
 std::expected<Matrix, std::exception_ptr> Matrix::operation(const T num, OT operation) const {
     if (rows == 0 || cols == 0) {
         try {
@@ -51,8 +51,8 @@ std::expected<Matrix, std::exception_ptr> Matrix::operation(const T num, OT oper
 }
 
 template <Numeric T>
-static Matrix operator+(const T number, const Matrix &matrix) {
-    Operations::Add add;
+Matrix operator+(const T number, const Matrix &matrix) {
+    Add add;
     auto res = matrix.operation(number, add);
     if (res.has_value()) {
         return res.value();
@@ -62,7 +62,7 @@ static Matrix operator+(const T number, const Matrix &matrix) {
 
 template <Numeric T>
 static Matrix operator+(const Matrix &matrix, const T number) {
-    Operations::Add add;
+    Add add;
     auto res = matrix.operation(number, add);
     if (res.has_value()) {
         return res.value();
@@ -71,8 +71,15 @@ static Matrix operator+(const Matrix &matrix, const T number) {
 }
 
 template <Numeric T>
-static Matrix operator-(const T number, const Matrix &matrix) {
-    Operations::Subtract subtract;
+Matrix Matrix::operator+(const T number) const {
+    constexpr Add op;
+    return operation(number, op);
+}
+
+
+template <Numeric T>
+Matrix operator-(const T number, const Matrix &matrix) {
+    Subtract subtract;
     if (auto res = matrix.operation(number, subtract); res.has_value()) {
         return res.value();
     }
@@ -80,15 +87,14 @@ static Matrix operator-(const T number, const Matrix &matrix) {
 }
 
 template <Numeric T>
-static std::expected<Matrix, std::string> operator-(const Matrix &matrix, const T number) {
-    Operations::Subtract subtract;
-    auto res = matrix.operation(number, subtract);
+Matrix Matrix::operator-(T number) const {
+    Subtract subtract;
+    auto res = operation(number, subtract);
     if (res.has_value()) {
         return res.value();
     }
-    return std::unexpected(res.error);
+    throw std::unexpected(res.error);
 }
-
 
 
 template <Numeric T>
@@ -104,15 +110,19 @@ void Matrix::of(const T *matrix) {
     }
 }
 
+
+
 template void Matrix::of(const float *matrix);
+
 template<Numeric T>
-Matrix Matrix::Hadamard(T number) const {
-    constexpr Operations::OuterProd op;
+Matrix Matrix::operator*(T number) const{
+    constexpr OuterProd op;
     return this->operation(number, op);
 }
+
 template<Numeric T>
-static Matrix Hadamard(T number, const Matrix &matrix) {
-    constexpr Operations::OuterProd op;
+Matrix operator*(T number, const Matrix &matrix) {
+    constexpr OuterProd op;
     return matrix.operation(number, op);
 }
 

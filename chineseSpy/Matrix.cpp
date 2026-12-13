@@ -8,7 +8,7 @@
 #include <iostream>
 #include <expected>
 #include <functional>
-#include <pybind11/pybind11.h>
+// #include <pybind11/pybind11.h>
 
 
 using namespace std;
@@ -81,7 +81,7 @@ Matrix Matrix::transform() const {
 }
 
 Matrix Matrix::operator+(const Matrix &other) const {
-    constexpr Operations::Add add;
+    constexpr Add add;
     switch (this->operationMethod) {
         case SEQUENTIAL: {
             auto result = this->operation(other, add);
@@ -92,13 +92,14 @@ Matrix Matrix::operator+(const Matrix &other) const {
         }
 
         case PARALLEL: {
-            return operation_kernel(*this, other);
+            return operation_kernel(*this, other, add);
         }
 
     }
 
     throw std::invalid_argument("Operation Method has not been initialized!");
 }
+
 
 void Matrix::toString(const bool print_shape) const {
     for (int i = 0; i < rows; i++) {
@@ -166,10 +167,10 @@ expected<Matrix, exception_ptr> Matrix::multiply(const Matrix &other) const {
 
 }
 
-Matrix Matrix::Hadamard(const Matrix &other) const {
 
 
-    constexpr Operations::OuterProd op;
+Matrix Matrix::operator*(const Matrix &other) const {
+    constexpr OuterProd op;
     auto result = operation(other, op);
     if (result.has_value()) {
         return result.value();
@@ -179,8 +180,8 @@ Matrix Matrix::Hadamard(const Matrix &other) const {
 }
 
 
-static Matrix operator*(const Matrix &self, const Matrix &other) {
-    auto result = self.multiply(other);
+Matrix Matrix::operator%(const Matrix &other) const {
+    auto result = this->multiply(other);
     if (result.has_value()) {
         return result.value();
     }
@@ -189,7 +190,7 @@ static Matrix operator*(const Matrix &self, const Matrix &other) {
 }
 
 static Matrix operator+(const Matrix &self, const Matrix &other) {
-    constexpr Operations::Add add;
+    constexpr Add add;
     auto result = self.operation(other, add);
     if (result.has_value()) {
         return result.value();
@@ -198,9 +199,9 @@ static Matrix operator+(const Matrix &self, const Matrix &other) {
 }
 
 
-static Matrix operator-(const Matrix &self, const Matrix &other) {
-    const Operations::Subtract subtract;
-    auto result = self.operation(other, subtract);
+Matrix Matrix::operator-(const Matrix &other) const{
+    constexpr Subtract subtract;
+    auto result = this->operation(other, subtract);
     if (result.has_value()) {
         return result.value();
     }

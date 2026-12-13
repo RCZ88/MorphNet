@@ -4,6 +4,7 @@ import random
 import time
 from dataclasses import dataclass, fields, field
 from enum import Enum
+import backend
 
 import numpy as np
 from numpy.random._examples.cffi.extending import rng
