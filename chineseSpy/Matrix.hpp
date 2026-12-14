@@ -72,11 +72,12 @@ namespace Operations {
         std::same_as<T, Subtract>;
 
 }
-
+using namespace Operations;
+template <Numeric T>
 class Matrix {
     unsigned int rows;
     unsigned int cols;
-    std::vector<float> data;
+    std::vector<T> data;
     unsigned int rowStrides{};
     int colStrides{};
     ProcessingMethod operationMethod;
@@ -88,12 +89,11 @@ public:
     Matrix(unsigned int rows, unsigned int cols, ProcessingMethod operationMethod = PARALLEL);
 
     Matrix();
+
     ~Matrix();
     Matrix(const Matrix& other); // Copy constructor
 
     Matrix(Matrix&& other) noexcept;      // Move constructor
-
-
 
 
     static constexpr int ROW = 0;
@@ -107,19 +107,26 @@ public:
 
     [[nodiscard]] static Matrix multiply_kernel(const Matrix &a, const Matrix &b);
 
-    template <Operations::OperationTypes OT>
+    template <OperationTypes OT>
     [[nodiscard]] static Matrix operation_kernel(const Matrix &a, const Matrix &b, OT ot);
 
-    template<Numeric T>
+    template<OperationTypes OT>
+    Matrix<T> operation_kernel(const Matrix &a, T rvalue, OT ot);
+
     static T dot(const Matrix &a, const Matrix &b);
 
-    template<Numeric T>
     T dot(const Matrix& other);
+
+    T sum();
+
+    T mean();
+
+    Matrix<T> mean(unsigned int axis);
 
     void printMatrix() const;
 
-    [[nodiscard]] std::vector<float> getData() const;
-    void setData(const std::vector<float>& input);
+    [[nodiscard]] std::vector<T> getData() const;
+    void setData(const std::vector<T>& input);
 
     [[nodiscard]] std::string shapeString() const;
 
@@ -128,22 +135,20 @@ public:
     // Matrix operator+(const Matrix &other) const;
     void toString(bool print_shape = false) const;
 
-    void insert(const unsigned int *index, float value);
-    void insert(uint32_t index, float value);
+    void insert(const unsigned int *index, T value);
+    void insert(uint32_t index, T value);
 
     std::expected<Matrix, std::exception_ptr> multiply(const Matrix &other) const;
 
 
-    template<Numeric T>
     Matrix(unsigned int rows, unsigned int cols,T *data, ProcessingMethod operationMethod = PARALLEL );
 
-    template<Operations::OperationTypes OT>
+    template<OperationTypes OT>
     std::expected<Matrix, std::exception_ptr> operation(const Matrix &other, OT operation) const;
 
-    template<Numeric T, Operations::OperationTypes OT>
+    template<OperationTypes OT>
     std::expected<Matrix, std::exception_ptr> operation(T num, OT operation) const;
 
-    template<Numeric T>
     void of(const T *matrix);
 
     // template<Numeric T>
@@ -152,25 +157,23 @@ public:
     Matrix operator%(const Matrix &other) const;
 
     Matrix operator*(const Matrix &other) const;
-    template<Numeric T>
     Matrix operator*(T number)const;
-    template<Numeric T>
-    friend Matrix operator*(T number, const Matrix &matrix);
+    template <Numeric U>
+    friend Matrix<U> operator*(U number, const Matrix<U> &matrix);
 
     Matrix operator+(const Matrix &other) const;
-    template <Numeric T>
     Matrix operator+(T number) const;
-    template <Numeric T>
-    friend Matrix operator+(T number, const Matrix &matrix);
+    template <Numeric U>
+    friend Matrix<U> operator+(U number, const Matrix<U> &matrix);
 
     Matrix operator-(const Matrix &other) const;
-    template <Numeric T>
     Matrix operator-(T number) const;
-    template <Numeric T>
-    friend Matrix operator-(T number, const Matrix &matrix);
+    template <Numeric U>
+    friend Matrix<U> operator-(U number, const Matrix<U> &matrix);
 
 };
 
-std::ostream &operator<<(std::ostream &os, const Matrix &matrix);
+template <Numeric T>
+std::ostream &operator<<(std::ostream &os, const Matrix<T> &matrix);
 
-// #include "Matrix.tpp"
+#include "Matrix.tpp"

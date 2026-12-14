@@ -62,38 +62,59 @@ __global__ static void multiply_gpu(const float *mat_a, const float *mat_b, cons
     }
 
 }
-template<Operations::OperationTypes OT>
-__global__ static void operation_gpu(const float *mat_a, const float *mat_b, const unsigned int m, const unsigned int n, const OT ot, float *result) {
+template<OperationTypes OT>
+__global__ static void operation_gpu(const float *mat_a, const float *mat_b, const unsigned int m, const unsigned int n, const OT ot, float *result, const bool constant = false) {
     const unsigned int col = blockIdx.x * blockDim.x + threadIdx.x;
     const unsigned int row = blockIdx.y * blockDim.y + threadIdx.y;
 
     if (row < m && col < n) {
         const unsigned index = row * n + col;
-        result[index] = ot(mat_a[index], mat_b[index]);
+        result[index] = ot(mat_a[index], mat_b[constant ? 0 : index]);
     }
 
 }
 
-__global__ static void sum_kernel(const float *mat, const unsigned int rows, const unsigned int cols, float *result) {
+
+__global__ static void sum_kernel(const float *mat, const unsigned int rows, const unsigned int cols, float *result,  unsigned int strides = 1) {
     assert(mat != nullptr && result != nullptr);
 
+    const unsigned int c = blockIdx.x * blockDim.x + threadIdx.x * strides;
 
-
-    const unsigned int c = blockIdx.x * blockDim.x + threadIdx.x;
-    const unsigned int r = blockIdx.y * blockDim.y + threadIdx.y;
-
-    if (c < cols && r < rows) {
+    if (const unsigned int r = blockIdx.y * blockDim.y + threadIdx.y; c < cols && r < rows) {
         const unsigned int index = r * cols * c;
         atomicAdd(&result[index], mat[index]);
     }
 
+}
+
+__device__ static void sum_element(const float *mat, const unsigned int rows, const unsigned int cols, float *result,  unsigned int strides = 1) {
+    assert(mat != nullptr && result != nullptr);
+
+    const unsigned int c = blockIdx.x * blockDim.x + threadIdx.x * strides;
+
+    if (const unsigned int r = blockIdx.y * blockDim.y + threadIdx.y; c < cols && r < rows) {
+        const unsigned int index = r * cols * c;
+        atomicAdd(&result[index], mat[index]);
+    }
+
+}
+
+__global__ static void sum_axis(float *mat, unsigned int x, unsigned y, unsigned int axis, float *result) {
+    assert(mat != nullptr && result != nullptr);
+    assert(axis == 1 || axis == 0);
+
+    const unsigned int i = blockIdx.x * blockDim.x + threadIdx.x;
+    //swap x with y since if x , then avg of row x, width of x is 1. expands on the y
+
+    if (unsigned int size = axis == 0 ? x : y; i < size) {
+        sum_element(mat, y, x, result, axis == 0 ? x : 1);
+    }
 
 }
 
 
-
-
-static dim3 get_block_dim(const Matrix &a, const Matrix &b = {}, const KernelSetup ks = DOT) {
+template <Numeric T>
+static dim3 get_block_dim(const Matrix<T> &a, const Matrix<T> &b = {}, const KernelSetup ks = DOT) {
     unsigned int col = std::min(b.getCols(), MAX_THREAD);
     unsigned int row = std::min(a.getRows(), MAX_THREAD);
     unsigned int k = std::min(a.getCols(), MAX_THREAD);
@@ -113,7 +134,8 @@ static dim3 get_block_dim(const Matrix &a, const Matrix &b = {}, const KernelSet
     throw std::invalid_argument("Invalid Kernel Setup");
 }
 
-static dim3 get_grid_dim(const Matrix &a, const Matrix &b = {}, KernelSetup ks = DOT) {
+template <Numeric T>
+static dim3 get_grid_dim(const Matrix<T> &a, const Matrix<T> &b = {}, KernelSetup ks = DOT) {
     const unsigned int row = a.getRows();
     const unsigned int  col = b.getCols();
     if (ks != DOT && (b.getRows() == 0 || b.getCols() == 0) ) {
@@ -132,7 +154,8 @@ static dim3 get_grid_dim(const Matrix &a, const Matrix &b = {}, KernelSetup ks =
 }
 
 namespace {
-    typedef struct Matrices {
+    template <Numeric T>
+    struct MatrixKernel {
         float *a = nullptr;
         float *b = nullptr;
         float *cpu_res = nullptr;
@@ -142,7 +165,7 @@ namespace {
         dim3 gridDim;
 
 
-        Matrices(const Matrix &a, const Matrix &b, const KernelSetup ks, const std::initializer_list<MatrixGpuDebug> debugs = {}) {
+        MatrixKernel(const Matrix<T> &a, const Matrix<T> &b, const KernelSetup ks, const std::initializer_list<MatrixGpuDebug> debugs = {}) {
             size_c = static_cast<int>(std::ceil(a.getRows() * b.getCols()));
             cudaMalloc(&result, size_c * sizeof(float));
 
@@ -159,7 +182,7 @@ namespace {
                 print_debug(debugs);
             }
         }
-        ~Matrices() {
+        ~MatrixKernel() {
             free(a);
             free(b);
             free(cpu_res);
@@ -218,11 +241,11 @@ namespace {
             return cpu_res;
         }
 
-    }MatrixKernel;
+    };
 }
 
-
-Matrix Matrix::multiply_kernel(const Matrix &a, const Matrix &b) {
+template <Numeric T>
+Matrix<T> Matrix<T>::multiply_kernel(const Matrix &a, const Matrix &b) {
 
     MatrixKernel mk(a, b, MATMUL, {COMPLETE});
 
@@ -240,8 +263,9 @@ Matrix Matrix::multiply_kernel(const Matrix &a, const Matrix &b) {
     return {a.getRows(), b.getCols(), cpu_res};
 }
 
-template <Operations::OperationTypes OT>
- Matrix Matrix::operation_kernel(const Matrix &a, const Matrix &b, const OT ot) {
+template <Numeric T>
+template <OperationTypes OT>
+Matrix<T> Matrix<T>::operation_kernel(const Matrix &a, const Matrix &b, const OT ot) {
     MatrixKernel mk(a, b, STD_OPER, {COMPLETE});
 
     operation_gpu<<<mk.gridDim, mk.blockDim>>>(mk.a, mk.b, a.getRows(), b.getCols(), ot, mk.result);
@@ -252,31 +276,92 @@ template <Operations::OperationTypes OT>
 
     return {a.getRows(), a.getCols(), cpu_res};
 }
-template<Numeric T>
-T Matrix::dot(const Matrix &a, const Matrix &b){
-    constexpr Operations::OuterProd out;
-    Matrix m = operation_kernel(a, b, out);
 
 
-    float result = 0;
-    sum_kernel<<<get_grid_dim(m), get_block_dim(m)>>>(a.getData().data(), a.rows, b.cols, &result);
+template <Numeric T>
+template <OperationTypes OT>
+Matrix<T> Matrix<T>::operation_kernel(const Matrix &a, const T rvalue, const OT ot) {
+    Matrix single(1,1, {rvalue});
+    MatrixKernel mk(a, single, STD_OPER, {COMPLETE}, true);
+
+    operation_gpu<<<mk.gridDim, mk.blockDim>>>(mk.a, mk.b, a.getRows(), 1, ot, mk.result);
 
     cudaDeviceSynchronize();
 
-    return result;
+    float *cpu_res = mk.gpu_to_cpu();
+
+    return {a.getRows(), a.getCols(), cpu_res};
+}
+
+
+
+template<Numeric T>
+T Matrix<T>::sum() {
+    T *result;
+    sum_kernel<<<get_grid_dim(*this), get_block_dim(*this)>>>(this->getData().data(), this->rows, this->cols, this->getData().data());
+    cudaDeviceSynchronize();
+
+    return *result;
 }
 
 template<Numeric T>
-T Matrix::dot(const Matrix& other) {
+T Matrix<T>::mean() {
+    // T *result;
+    return sum() / getRows() * getCols();
+}
+
+template<Numeric T>
+Matrix<T> Matrix<T>::mean(unsigned int axis) {
+    if (axis != 0 || axis != 1) {
+        throw std::runtime_error("Only axis 0 and 1 are supported");
+    }
+    unsigned size_0 = axis == 0 ? 1 : getCols();
+    unsigned size_1 = axis == 1 ? 1 : getRows();
+
+    T *result;
+
+    sum_axis(this, getCols(), getRows(), axis, result);
+    operation_kernel(this, 1/(size_0 == 1 ? size_1 : size_0), result);
+    cudaDeviceSynchronize();
+
+
+    Matrix mat(size_0, size_1);
+    mat.of(result);
+
+    return mat;
+}
+
+template<Numeric T>
+T Matrix<T>::dot(const Matrix &a, const Matrix &b){
+    constexpr OuterProd out;
+    Matrix m = operation_kernel(a, b, out);
+
+    return m.sum();
+}
+
+template<Numeric T>
+T Matrix<T>::dot(const Matrix& other) {
     return dot<T>(*this, other);
 }
 
-template float Matrix::dot<float>(
-    const Matrix& a,
-    const Matrix& b
-);
-
-template float Matrix::dot<float>(const Matrix& other);
+//
+// template Matrix Matrix::operation_kernel<OuterProd>(
+//     const Matrix& a,
+//     const Matrix& b,
+//     OuterProd ot
+// );
+//
+// template Matrix Matrix::operation_kernel<Add>(
+//     const Matrix& a,
+//     const Matrix& b,
+//     Add ot
+// );
+//
+// template Matrix Matrix::operation_kernel<Subtract>(
+//     const Matrix& a,
+//     const Matrix& b,
+//     Subtract ot
+// );
 
 inline void checkCuda(
     const cudaError_t status,
@@ -308,8 +393,8 @@ int main() {
 
     int a_size[] = {4,2};
     int b_size[] = {2,3};
-    Matrix m_a(a_size[0], a_size[1]);
-    Matrix m_b(b_size[0],b_size[1]);
+    Matrix<float> m_a(a_size[0], a_size[1]);
+    Matrix<float> m_b(b_size[0],b_size[1]);
 
 
     std::random_device rd;

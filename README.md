@@ -249,7 +249,7 @@ A single file, read top to bottom, that turns text into tokens and tokens into l
 ```math
 Q = X W_Q,\quad K = X W_K,\quad V = X W_V
 ```
-```math
+```latex
 A = \frac{QK^\top}{\sqrt{d_k}},\qquad \text{out} = A V W_O
 ```
 

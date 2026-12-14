@@ -1,19 +1,20 @@
 #pragma once
 #include <expected>
+#include <exception>
 #include <stdexcept>
 #include <string>
 
-#include "Matrix.hpp"
+
 
 using namespace Operations;
-
-template<Numeric T>
-Matrix::Matrix(const unsigned int rows, const unsigned int cols, T *data, const ProcessingMethod operationMethod):
-rows(rows), cols(cols), data(std::vector<float>(data, data+rows*cols)), operationMethod(operationMethod)
+template <Numeric T>
+Matrix<T>::Matrix(const unsigned int rows, const unsigned int cols, T *data, const ProcessingMethod operationMethod):
+rows(rows), cols(cols), data(std::vector<T>(data, data+rows*cols)), operationMethod(operationMethod)
 {}
 
+template <Numeric T>
 template <OperationTypes OT>
-std::expected<Matrix, std::exception_ptr> Matrix::operation(const Matrix &other, OT operation) const {
+std::expected<Matrix<T>, std::exception_ptr> Matrix<T>::operation(const Matrix<T> &other, OT operation) const {
     if (rows != other.rows || cols != other.cols) {
         try {
             throw std::invalid_argument("Matrix size does not match matrix size");
@@ -32,8 +33,8 @@ std::expected<Matrix, std::exception_ptr> Matrix::operation(const Matrix &other,
 }
 
 
-template<Numeric T, OperationTypes OT>
-std::expected<Matrix, std::exception_ptr> Matrix::operation(const T num, OT operation) const {
+template<Numeric T> template<OperationTypes OT>
+std::expected<Matrix<T>, std::exception_ptr> Matrix<T>::operation(const T num, OT operation) const {
     if (rows == 0 || cols == 0) {
         try {
             throw std::invalid_argument("Matrix is null");
@@ -51,34 +52,38 @@ std::expected<Matrix, std::exception_ptr> Matrix::operation(const T num, OT oper
 }
 
 template <Numeric T>
-Matrix operator+(const T number, const Matrix &matrix) {
+Matrix<T> operator+(const T number, const Matrix<T> &matrix) {
     Add add;
     auto res = matrix.operation(number, add);
     if (res.has_value()) {
         return res.value();
     }
-    return std::unexpected(res.error);
+    std::rethrow_exception(res.error());
 }
 
 template <Numeric T>
-static Matrix operator+(const Matrix &matrix, const T number) {
+static Matrix<T> operator+(const Matrix<T> &matrix, const T number) {
     Add add;
     auto res = matrix.operation(number, add);
     if (res.has_value()) {
         return res.value();
     }
-    throw std::unexpected(res.error);
+    std::rethrow_exception(res.error());
 }
 
 template <Numeric T>
-Matrix Matrix::operator+(const T number) const {
+Matrix<T> Matrix<T>::operator+(const T number) const {
     constexpr Add op;
-    return operation(number, op);
+    auto res = operation(number, op);
+    if (res.has_value()) {
+        return res.value();
+    }
+    std::rethrow_exception(res.error());
 }
 
 
 template <Numeric T>
-Matrix operator-(const T number, const Matrix &matrix) {
+Matrix<T> operator-(const T number, const Matrix<T> &matrix) {
     Subtract subtract;
     if (auto res = matrix.operation(number, subtract); res.has_value()) {
         return res.value();
@@ -87,18 +92,18 @@ Matrix operator-(const T number, const Matrix &matrix) {
 }
 
 template <Numeric T>
-Matrix Matrix::operator-(T number) const {
+Matrix<T> Matrix<T>::operator-(T number) const {
     Subtract subtract;
     auto res = operation(number, subtract);
     if (res.has_value()) {
         return res.value();
     }
-    throw std::unexpected(res.error);
+    std::rethrow_exception(res.error());
 }
 
 
 template <Numeric T>
-void Matrix::of(const T *matrix) {
+void Matrix<T>::of(const T *matrix) {
     if (matrix == nullptr) {
         throw std::invalid_argument("Matrix is null");
     }
@@ -112,17 +117,24 @@ void Matrix::of(const T *matrix) {
 
 
 
-template void Matrix::of(const float *matrix);
+template void Matrix<float>::of(const float *matrix);
 
 template<Numeric T>
-Matrix Matrix::operator*(T number) const{
+Matrix<T> Matrix<T>::operator*(T number) const{
     constexpr OuterProd op;
-    return this->operation(number, op);
+    auto res = this->operation(number, op);
+    if (res.has_value()) {
+        return res.value();
+    }
+    std::rethrow_exception(res.error());
 }
 
 template<Numeric T>
-Matrix operator*(T number, const Matrix &matrix) {
+Matrix<T> operator*(T number, const Matrix<T> &matrix) {
     constexpr OuterProd op;
-    return matrix.operation(number, op);
+    auto res = matrix.operation(number, op);
+    if (res.has_value()) {
+        return res.value();
+    }
+    std::rethrow_exception(res.error());
 }
-

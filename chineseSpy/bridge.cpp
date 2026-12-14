@@ -6,53 +6,79 @@
 
 namespace py = pybind11;
 
-PYBIND11_MODULE(MethCZ, m)
-{
-    m.doc() = "MorphNet C++ computational backend";
 
-    py::class_<Matrix>(m, "CZM")
+
+template <Numeric T>
+void bind_matrix(py::module_& m, const char *name) {
+    using M = Matrix<T>;
+
+    py::class_<M> cls(m, name);
+    cls
         .def(py::init<int, int>())
         .def(py::self +py::self)
-        .def(float() + py::self)
+        .def(M() + py::self)
         .def(py::self * py::self)
-        .def(float() * py::self)
+        .def(M() * py::self)
         .def(py::self - py::self)
-        .def(float() * py::self)
+        .def(M() * py::self)
         .def(py::self % py::self)
-        .def_property_readonly("rows", &Matrix::getRows)
-        .def_property_readonly("cols", &Matrix::getCols)
-        .def_property_readonly("element#", &Matrix::getElementCount)
+        .def_property_readonly("rows", &M::getRows)
+        .def_property_readonly("cols", &M::getCols)
+        .def_property_readonly("element#", &M::getElementCount)
         .def("transform",
-            &Matrix::transform)
-        .def("__str__", [](const Matrix &m) {
+            &M::transform)
+        .def("__str__", [](const M &m) {
             std::ostringstream oss;
             oss << m;
             return oss.str();
         })
-        .def("shape", [](Matrix &m) {
+        .def("shape", [](const M &m) {
             return  m.shapeString();
         })
-        .def_static("dot",
-            [] (const Matrix &a, const Matrix &b) {
-               return  Matrix::dot<float>(a, b);
+        .def_static("dot_static",
+            [] (const M &a, const M &b) {
+               return  M::dot(a, b);
             },
             py::arg("mat_a"),
             py::arg("mat_b"))
         .def("dot",
-            [](Matrix &a, Matrix b) {
-                return a.dot<float>(std::move(b));
+            [](M &a, const M &b) {
+                return a.dot(b);
             })
+        .def("mean", [](M &mat) {
+            return mat.mean();
+        })
+        .def("mean", [](M &mat, int axis) {
+            return mat.mean(axis);
+        },
+        py::arg("axis"))
+        .def("sum", [](M &mat) {
+            return mat.sum();
+        })
         .def("set_value",
-            [](Matrix &m, unsigned int x, unsigned int y, float value) {
+            [](M &m, unsigned int x, unsigned int y, const T& value) {
+
                 m.insert(y* m.getCols() * x, value);
             },
             py::arg("x"),
             py::arg("y"),
             py::arg("value"))
-        .def("of", [](Matrix &m, float nums []) {
+        .def("of", [](M &m, T nums []) {
             m.of(nums);
         }, py::arg("values"));
 
+}
+// using MatrixD = Matrix<double>;
+// using MatrixF = Matrix<float>;
+// using MatrixI = Matrix<int>;
+
+PYBIND11_MODULE(backend, M)
+{
+    M.doc() = "MorphNet C++ computational backend";
+
+    bind_matrix<double>(M, "MatrixD");
+    bind_matrix<float>(M, "MatrixF");
+    bind_matrix<int>(M, "MatrixI");
 
 
 }

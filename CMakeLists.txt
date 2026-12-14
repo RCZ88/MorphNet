@@ -4,9 +4,7 @@ project(AIMLDL LANGUAGES CXX CUDA)
 
 set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
-
-
-set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
 
 # Python and pybind11
 set(PYBIND11_FINDPYTHON ON)
@@ -36,7 +34,6 @@ add_executable(INTRO
 pybind11_add_module(backend
         chineseSpy/bridge.cpp
         chineseSpy/Matrix.cpp
-        chineseSpy/Matrix.tpp
         chineseSpy/helloAlice.cu
 )
 
@@ -54,3 +51,15 @@ add_executable(JENSEN
 target_include_directories(JENSEN PRIVATE
         ${CMAKE_CURRENT_SOURCE_DIR}/chineseSpy
 )
+target_compile_options(backend PRIVATE
+        $<$<COMPILE_LANGUAGE:CUDA>:-std=c++23>
+)
+
+target_compile_options(JENSEN PRIVATE
+        $<$<COMPILE_LANGUAGE:CUDA>:-std=c++23>
+)
+
+# CMake 4.3 pairs the CUDA dialect with CXX_STANDARD_REQUIRED, which makes
+# CUDA23 mandatory even though CMake has no CUDA23 flag mapped.  Do not let
+# CMake enforce the CUDA dialect; -std=c++23 is passed explicitly above.
+set_target_properties(backend JENSEN PROPERTIES CUDA_STANDARD_REQUIRED OFF)

@@ -9,7 +9,7 @@
 #include "Matrix.hpp"
 #include <stdio.h>
 
-void printMatrixState(Matrix*& dynamicObject, const std::string& message, const std::string &varName);
+void printMatrixState(Matrix<float>*& dynamicObject, const std::string& message, const std::string &varName);
 
 int main() {
     using namespace std;
@@ -18,16 +18,16 @@ int main() {
     cout << "Enter Row n Column (R C) format: ";
     cin >> row >> col;
 
-    const Matrix matrix(row, col);
-    Matrix *A;
+    const Matrix<float> matrix(row, col);
+    Matrix<float> *A;
 
     {
-        A = new Matrix();
-        Matrix B(3, 5);
-        auto* C = new Matrix(5, 12);
+        A = new Matrix<float>();
+        Matrix<float> B(3, 5);
+        auto* C = new Matrix<float>(5, 12);
 
-        Matrix&& X= std::move(B);
-        Matrix& Y = *C;
+        Matrix<float>&& X= std::move(B);
+        Matrix<float>& Y = *C;
     }
 
     cout << "outside of the scope, B has been destroyed." <<endl;
@@ -47,6 +47,6 @@ int main() {
 
 }
 
-void printMatrixState(Matrix*& dynamicObject, const std::string& message, const std::string &varName) {
+void printMatrixState(Matrix<float>*& dynamicObject, const std::string& message, const std::string &varName) {
     std::cout <<  message << "\n" << varName << ": " << &dynamicObject  <<  "\n" << varName << ": " << dynamicObject << "\n====";
 }

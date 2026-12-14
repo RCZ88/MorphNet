@@ -4,7 +4,7 @@ import random
 import time
 from dataclasses import dataclass, fields, field
 from enum import Enum
-import backend
+from backend import CZM
 
 import numpy as np
 from numpy.random._examples.cffi.extending import rng
@@ -215,6 +215,8 @@ class Regularization:
                 return sum_weights(weights) * self.lambda_value[0]
             case RType.L2:
                 return self.lambda_value[0]/ 2 * sum_weights([np.square(weight) for weight in weights])
+        return None
+
 
 def get_weight_shapes(layer_sizes:list[int])->list[tuple]:
     return [(layer_sizes[i], layer_sizes[i+1]) for i in range(len(layer_sizes)-1)]
@@ -305,7 +307,52 @@ class Clipping:
                 for matrix in db:
                     updated_b.append(np.maximum(-self.c_const, np.minimum(matrix, self.c_const)))
                 return updated_w, updated_b
+        return None
 
+
+class Adam:
+    def __init__(self, on:bool = True, lr:float= 0.001, d_1:float = 0.9, d_2:float = 0.999, epsi:float = 1e-8, w_0_shape:tuple = -1, b_0_shape:tuple = -1):
+        self.lr = lr
+        self.d1 = d_1
+        self.d2 = d_2
+        self.epsi = epsi
+        self.mt_w = np.zeros(shape = 1)
+        self.vt_w = np.zeros(shape = 1)
+        self.mt_b = np.zeros(shape = 1)
+        self.vt_b = np.zeros(shape = 1)
+        self.on = on
+        if b_0_shape != -1 and w_0_shape != -1:
+            self.set_w_b_shapes(w_0_shape, b_0_shape)
+
+    def set_w_b_shapes(self, w:tuple, b:tuple):
+        self.mt_w = np.zeros(shape = w)
+        self.vt_w = np.zeros(shape = w)
+        self.mt_b = np.zeros(shape = b)
+        self.vt_b = np.zeros(shape = b)
+
+    def update_m1(self, gt:np.ndarray):
+        self.mt_w = self.d1 * self.mt_w + (1 - self.d2) * gt
+        self.mt_w = self.mt_w/(1-self.d1)
+
+        self.mt_b = self.d1 * self.mt_b + (1 - self.d2) * gt
+        self.mt_b = self.mt_b/(1-self.d1)
+        # return self.mt_w
+
+    def update_m2(self, gt:np.ndarray):
+        self.vt_w = self.d2 * self.vt_w  + (1-self.d2) * np.square(gt)
+        self.vt_w = self.vt_w/(1-self.d2)
+
+        self.vt_b = self.d2 * self.vt_b  + (1-self.d2) * np.square(gt)
+        self.vt_b = self.vt_b/(1-self.d2)
+
+        # return self.vt_w
+
+    def get_w(self, curW:np.ndarray, curB:np.ndarray):
+        if not self.on:
+            return np.ones(shape=curW.shape), np.ones(shape=curB.shape)
+
+        return (curW - self.lr * self.mt_w / (np.sqrt(self.vt_w)  + self.epsi),
+                curB - self.lr * self.mt_b / (np.sqrt(self.vt_b) + self.epsi))
 
 def relu(z: np.ndarray):
     return np.maximum(0, z)
@@ -342,7 +389,8 @@ def backwards(eval:Matrix|Vector, network:Network, step:int,
               scheduler_config:Scheduler = NoScheduler(),
               clipping:Clipping = Clipping(CType.NONE),
               momentum:Momentum = Momentum(on=False),
-              rms:RMSProp = RMSProp(on = False)):
+              rms:RMSProp = RMSProp(on = False),
+              adam:Adam = Adam(on = False)):
     if eval.shape != network.activations[-1].shape:
         print(f"Shape Mismatch Error! Network LL:{network.activations[-1].shape} != Eval: {eval.shape}")
         return
@@ -388,7 +436,11 @@ def backwards(eval:Matrix|Vector, network:Network, step:int,
         if rms.on:
             w, b = (rms.gets(w, b, dWs, dBs))
 
+        if adam.on:
+            w, b = adam.get_w(w, b)
+
         network.weights[lastIndex - i], network.biases[lastIndex - i] = w,b
+
 
 
 
@@ -458,6 +510,7 @@ def load_train_data(nn:Network) -> Data | None:
             data.add_test_dataset(test_value)
 
         return data
+    return None
 
 
 def getRandom(min:float, max:float):
