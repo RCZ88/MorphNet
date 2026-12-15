@@ -14,7 +14,15 @@ void bind_matrix(py::module_& m, const char *name) {
 
     py::class_<M> cls(m, name);
     cls
-        .def(py::init<int, int>())
+        .def(py::init<unsigned int, unsigned int, ProcessingMethod>(),
+            py::arg("rows"),
+            py::arg("cols"),
+            py::arg("method") = PARALLEL)
+        .def(py::init<unsigned int, unsigned int, T*, ProcessingMethod>(),
+            py::arg("rows"),
+            py::arg("cols"),
+            py::arg("data"),
+            py::arg("method") = PARALLEL)
         .def(py::self +py::self)
         .def(M() + py::self)
         .def(py::self * py::self)
@@ -79,6 +87,5 @@ PYBIND11_MODULE(backend, M)
     bind_matrix<double>(M, "MatrixD");
     bind_matrix<float>(M, "MatrixF");
     bind_matrix<int>(M, "MatrixI");
-
 
 }

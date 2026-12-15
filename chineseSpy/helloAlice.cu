@@ -1,11 +1,15 @@
 //
 // Created by clementzhao on 05/12/2026.
 //
+
 #include <cassert>
 #include <iostream>
 #include <cuda_runtime.h>
 #include "Matrix.hpp"
 #include <random>
+#include <chrono>
+
+
 __global__ void hello() {
     printf("Hello from GPU thread %d\n", threadIdx.x);
 }
@@ -245,15 +249,36 @@ namespace {
 }
 
 template <Numeric T>
-Matrix<T> Matrix<T>::multiply_kernel(const Matrix &a, const Matrix &b) {
+Matrix<T> Matrix<T>::multiply_kernel(const Matrix &a, const Matrix &b, const bool benchmark) {
 
     MatrixKernel mk(a, b, MATMUL, {COMPLETE});
+
+    cudaEvent_t start, stop;
+    if (benchmark) {
+
+        cudaEventCreate(&start);
+        cudaEventCreate(&stop);
+
+        cudaEventRecord(start);
+    }
 
     multiply_gpu<<<
         mk.gridDim,
         mk.blockDim,
         a.getCols()>>>
     (mk.a, mk.b, a.getRows(), b.getCols(), a.getCols(), mk.result);
+
+
+    if (benchmark) {
+        cudaEventRecord(stop);
+        cudaEventSynchronize(stop);
+
+        float ms;
+
+        cudaEventElapsedTime(&ms, start, stop);
+        cudaEventDestroy(start);
+        cudaEventDestroy(stop);
+    }
 
     cudaDeviceSynchronize();
 

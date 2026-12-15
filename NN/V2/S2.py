@@ -4,7 +4,8 @@ import random
 import time
 from dataclasses import dataclass, fields, field
 from enum import Enum
-from backend import CZM
+from abc import ABC, abstractmethod
+# from backend import CZM
 
 import numpy as np
 from numpy.random._examples.cffi.extending import rng
@@ -13,6 +14,7 @@ from numpy.random._examples.cffi.extending import rng
 type Vector[T: np.generic] = np.ndarray[tuple[int], np.dtype[T]]
 type Matrix[T: np.generic] = np.ndarray[tuple[int, int], np.dtype[T]]
 type Tensor3[T: np.generic] = np.ndarray[tuple[int, int, int], np.dtype[T]]
+
 
 class DictAccessMixin:
     def __getitem__(self, key: str):
@@ -126,7 +128,7 @@ class Data:
 
 
 class DropOut:
-    def __init__(self, on:bool = False, rate = 0):
+    def __init__(self, on:bool = False, rate:float = 0):
         self.on = on
         self.rate = rate
 
@@ -222,12 +224,25 @@ def get_weight_shapes(layer_sizes:list[int])->list[tuple]:
     return [(layer_sizes[i], layer_sizes[i+1]) for i in range(len(layer_sizes)-1)]
 
 
-class Momentum:
-    def __init__(self, on:bool, layer_sizes:list[int]|None = None, momentum:float = 0.9, lr:float = 0.001):
-        self.momentum = momentum
+
+class Optimizer(ABC):
+    def __init__(self, o_type:str, lr:float):
+        self.o_type = o_type
         self.lr = lr
+    def set_lr(self, lr:float):
+        self.lr = lr
+    @abstractmethod
+    def get_updated_weights(self, w, b, dw, db):
+        pass
+
+
+
+class Momentum(Optimizer):
+    def __init__(self, layer_sizes: list[int] | None = None, momentum: float = 0.9,
+                 lr: float = 0.001):
+        super().__init__("Momentum", lr)
+        self.momentum = momentum
         self.layer_index:int = 0
-        self.on = on
         if layer_sizes is not None:
             self.weight_shapes = get_weight_shapes(layer_sizes)
             self.vw_t: list[Matrix] = [np.zeros(shape=s) for s in self.weight_shapes]
@@ -241,36 +256,78 @@ class Momentum:
         self.layer_index %= len(self.weight_shapes)
         return self.vw_t[self.layer_index-1], self.vb_t[self.layer_index-1]
 
-    def get_transformed(self, w:Matrix, w_total:Matrix, b:Vector, b_total:Vector):
-        wt, bt = self.get_v_t(w_total, b_total)
-        return w + wt if self.on else (self.lr * w_total * -1) , b + bt if self.on else (self.lr * b_total * -1)
+    def get_updated_weights(self, w:Matrix, b:Vector, dw:Matrix, db:Vector):
+        wt, bt = self.get_v_t(dw, db)
+        return (w + wt,
+                b + bt )
 
 
-    def set_lr(self, lr):
-        self.lr = lr
 
-
-class RMSProp:
-    def __init__(self, on:bool, decay_coef:float =0.6, epsilon:float = 1e-8, lr:float  = 0.002):
-        self.on = on
+class RMSProp(Optimizer):
+    def __init__(self, decay_coef: float = 0.6, epsilon: float = 1e-8, lr: float = 0.002):
+        super().__init__("RMS_Prop", lr)
         self.decay_coef = decay_coef
         self.st_w = 0
         self.st_b = 0
         self.epsilon = epsilon
         self.lr = lr
 
-    def update_st(self, dw:float, db:Vector):
+    def update_st(self, dw:Matrix, db:Vector):
         self.st_w = self.decay_coef * self.st_w + (1 - self.decay_coef) * dw ** 2
-        self.st_b = self.decay_coef * self.st_b + (1 - self.decay_coef) * dw ** 2
+        self.st_b = self.decay_coef * self.st_b + (1 - self.decay_coef) * db ** 2
 
-    def gets(self, cur_w, cur_b, dw, db):
+    def get_updated_weights(self, w:Matrix, b:Vector, dw:Matrix, db:Vector):
         self.update_st(dw, db)
-        w = cur_w - self.lr / (np.sqrt(self.st_w) + self.epsilon) * dw
-        b = cur_b - self.lr / (np.sqrt(self.st_b) + self.epsilon) * db
+        w = w - self.lr / (np.sqrt(self.st_w) + self.epsilon) * dw
+        b = b - self.lr / (np.sqrt(self.st_b) + self.epsilon) * db
         return w, b
 
-    def set_lr(self, lr:float):
-        self.lr = lr
+
+
+
+class Adam(Optimizer):
+    def __init__(self, lr: float = 0.001, d_1: float = 0.9, d_2: float = 0.999,
+                 epsi: float = 1e-8, w_0_shape: tuple = (-1,-1), b_0_shape: tuple = (-1,-1)):
+
+        super().__init__("Adam", lr)
+        self.d1 = d_1
+        self.d2 = d_2
+        self.epsi = epsi
+        self.mt_w = np.zeros(shape = 1)
+        self.vt_w = np.zeros(shape = 1)
+        self.mt_b = np.zeros(shape = 1)
+        self.vt_b = np.zeros(shape = 1)
+        if b_0_shape != (-1,-1) and w_0_shape != -1:
+            self.set_w_b_shapes(w_0_shape, b_0_shape)
+
+    def set_w_b_shapes(self, w:tuple, b:tuple):
+        self.mt_w = np.zeros(shape = w)
+        self.vt_w = np.zeros(shape = w)
+        self.mt_b = np.zeros(shape = b)
+        self.vt_b = np.zeros(shape = b)
+
+    def update_m1(self, gt:np.ndarray):
+        self.mt_w = self.d1 * self.mt_w + (1 - self.d2) * gt
+        self.mt_w = self.mt_w/(1-self.d1)
+
+        self.mt_b = self.d1 * self.mt_b + (1 - self.d2) * gt
+        self.mt_b = self.mt_b/(1-self.d1)
+        # return self.mt_w
+
+    def update_m2(self, gt:np.ndarray):
+        self.vt_w = self.d2 * self.vt_w  + (1-self.d2) * np.square(gt)
+        self.vt_w = self.vt_w/(1-self.d2)
+
+        self.vt_b = self.d2 * self.vt_b  + (1-self.d2) * np.square(gt)
+        self.vt_b = self.vt_b/(1-self.d2)
+
+        # return self.vt_w
+
+    def get_updated_weights(self, w, b, dw, db):
+
+
+        return (w - self.lr * self.mt_w / (np.sqrt(self.vt_w) + self.epsi),
+                b - self.lr * self.mt_b / (np.sqrt(self.vt_b) + self.epsi))
 
 class CType(Enum):
     BY_VALUE = "BY_VALUE"
@@ -310,59 +367,63 @@ class Clipping:
         return None
 
 
-class Adam:
-    def __init__(self, on:bool = True, lr:float= 0.001, d_1:float = 0.9, d_2:float = 0.999, epsi:float = 1e-8, w_0_shape:tuple = -1, b_0_shape:tuple = -1):
-        self.lr = lr
-        self.d1 = d_1
-        self.d2 = d_2
-        self.epsi = epsi
-        self.mt_w = np.zeros(shape = 1)
-        self.vt_w = np.zeros(shape = 1)
-        self.mt_b = np.zeros(shape = 1)
-        self.vt_b = np.zeros(shape = 1)
-        self.on = on
-        if b_0_shape != -1 and w_0_shape != -1:
-            self.set_w_b_shapes(w_0_shape, b_0_shape)
+class Activation(ABC):
+    @abstractmethod
+    def function(self, z:np.ndarray):
+        pass
+    @abstractmethod
+    def deriv(self, z:np.ndarray):
+        pass
 
-    def set_w_b_shapes(self, w:tuple, b:tuple):
-        self.mt_w = np.zeros(shape = w)
-        self.vt_w = np.zeros(shape = w)
-        self.mt_b = np.zeros(shape = b)
-        self.vt_b = np.zeros(shape = b)
 
-    def update_m1(self, gt:np.ndarray):
-        self.mt_w = self.d1 * self.mt_w + (1 - self.d2) * gt
-        self.mt_w = self.mt_w/(1-self.d1)
 
-        self.mt_b = self.d1 * self.mt_b + (1 - self.d2) * gt
-        self.mt_b = self.mt_b/(1-self.d1)
-        # return self.mt_w
+class RELU(Activation):
 
-    def update_m2(self, gt:np.ndarray):
-        self.vt_w = self.d2 * self.vt_w  + (1-self.d2) * np.square(gt)
-        self.vt_w = self.vt_w/(1-self.d2)
+    def function(self, z: np.ndarray):
+        return np.maximum(0, z)
 
-        self.vt_b = self.d2 * self.vt_b  + (1-self.d2) * np.square(gt)
-        self.vt_b = self.vt_b/(1-self.d2)
+    def deriv(self, z: np.ndarray):
+        return (z > 0).astype(float)
 
-        # return self.vt_w
 
-    def get_w(self, curW:np.ndarray, curB:np.ndarray):
-        if not self.on:
-            return np.ones(shape=curW.shape), np.ones(shape=curB.shape)
+class Sigmoid(Activation):
 
-        return (curW - self.lr * self.mt_w / (np.sqrt(self.vt_w)  + self.epsi),
-                curB - self.lr * self.mt_b / (np.sqrt(self.vt_b) + self.epsi))
+    def function(self, z: np.ndarray) -> np.ndarray:
+        # Clip z to prevent overflow errors in exp()
+        z_clipped = np.clip(z, -500, 500)
+        return 1 / (1 + np.exp(-z_clipped))
 
-def relu(z: np.ndarray):
-    return np.maximum(0, z)
-def relu_derivative(x):
-  return (x > 0).astype(float)
+    def deriv(self, z: np.ndarray) -> np.ndarray:
+        s = self.function(z)
+        return s * (1 - s)
+
+
+class Tanh(Activation):
+
+    def function(self, z: np.ndarray) -> np.ndarray:
+        return np.tanh(z)
+
+    def deriv(self, z: np.ndarray) -> np.ndarray:
+        return 1 - np.tanh(z) ** 2
+
+
+class LeakyReLU(Activation):
+
+    def __init__(self, alpha: float = 0.01):
+        self.alpha = alpha
+
+    def function(self, z: np.ndarray) -> np.ndarray:
+        return np.where(z > 0, z, self.alpha * z)
+
+    def deriv(self, z: np.ndarray) -> np.ndarray:
+        return np.where(z > 0, 1.0, self.alpha)
+
+
 
 #x input matrix shape (a, m)
 #w weight matrix shape (b, a)
 #m is the batch size.
-def forward(x:Matrix|Vector, network:Network, norm = lambda x:x):
+def forward(x:Matrix|Vector, network:Network, norm = lambda x:x, activation:Activation = RELU()):
 
 
     Ws:list[Matrix] = network.weights #tensor: multiple weights matrix for each l+1 layers
@@ -375,7 +436,7 @@ def forward(x:Matrix|Vector, network:Network, norm = lambda x:x):
         network.zs[i] = Ws[i] @ curX + Bs[i]
         if np.ndim(network.zs[i]) == 2:
             norm(network.zs[i])
-        network.activations[i] = relu(network.zs[i])
+        network.activations[i] = activation.function(network.zs[i])
         curX = network.activations[i]
 
 
@@ -385,12 +446,11 @@ def sum_weights(weights:list[Matrix])->float:
 
 #rs = regulization constant (hyperparam)
 def backwards(eval:Matrix|Vector, network:Network, step:int,
+              activation:Activation = LeakyReLU(),
               reg_config:Regularization = Regularization(RType.NONE),
               scheduler_config:Scheduler = NoScheduler(),
               clipping:Clipping = Clipping(CType.NONE),
-              momentum:Momentum = Momentum(on=False),
-              rms:RMSProp = RMSProp(on = False),
-              adam:Adam = Adam(on = False)):
+              optimizer:Optimizer = Adam()):
     if eval.shape != network.activations[-1].shape:
         print(f"Shape Mismatch Error! Network LL:{network.activations[-1].shape} != Eval: {eval.shape}")
         return
@@ -409,8 +469,8 @@ def backwards(eval:Matrix|Vector, network:Network, step:int,
     dBs:list[Vector] = []
     m = As[0].shape[1]
     lr = scheduler_config.get_lr(step)
-    momentum.set_lr(lr)
-    rms.set_lr(lr)
+    optimizer.set_lr(lr)
+
 
     for i in range(len(Ws)-1, -1, -1):
         if network.size-i-1 == 0:
@@ -418,7 +478,7 @@ def backwards(eval:Matrix|Vector, network:Network, step:int,
         else:
             loss = Ws[i+1].T @ latest_loss
 
-        dZ = loss * relu_derivative(Zs[i])
+        dZ = loss * activation.deriv(Zs[i])
         latest_loss = loss
 
         dWs.append(dZ @ As[i - 1].T + reg_config.get_dw(network.weights) * sum_weights(network.weights))
@@ -429,19 +489,10 @@ def backwards(eval:Matrix|Vector, network:Network, step:int,
 
 
     for i in range(lastIndex+1):
-        w, b = np.zeros_like(network.weights[lastIndex - i]), np.zeros_like(network.biases[lastIndex - i])
-        if momentum.on:
-            w, b = (momentum.get_transformed(network.weights[lastIndex - i], dWs,
-                                             network.biases[lastIndex - i], dBs))
-        if rms.on:
-            w, b = (rms.gets(w, b, dWs, dBs))
-
-        if adam.on:
-            w, b = adam.get_w(w, b)
-
-        network.weights[lastIndex - i], network.biases[lastIndex - i] = w,b
-
-
+        network.weights[lastIndex - i], network.biases[lastIndex - i] = (
+            optimizer.get_updated_weights(network.weights[lastIndex - i],
+                                          network.biases[lastIndex - i],
+                                          dWs, dBs))
 
 
 
@@ -451,7 +502,7 @@ def validate(x:Matrix|Vector, y:Matrix|Vector, network:Network):
 
 def load_network(networkIndex:int = 0)->Network:
     networkDetails:Network = Network()
-    with open("net.json", "r") as f:
+    with open("./net.json", "r") as f:
         nn = json.load(f)["networks"][networkIndex]
         traits:list[str] = list(json.load(f)["contents"])
         for trait in traits:
@@ -481,7 +532,7 @@ def load_train_data(nn:Network) -> Data | None:
             print("Batch amount doesn't divide Data per Epoch!")
             return None
 
-        values:list[dict] = trainDataFile["values"]["train"]
+        values:list[list[dict[str, list[float]]]] = trainDataFile["values"]["train"]
 
 
         trainConfig: TrainConfig = TrainConfig(
@@ -496,21 +547,20 @@ def load_train_data(nn:Network) -> Data | None:
 
         for n, epoch in enumerate(values):
             train_value = Values()
-            for i, input, eval in enumerate(epoch.items()):
-                train_value.x[n, i] = np.array(input)
-                train_value.y[n, i] = np.array(eval)
+            for i in range(len(epoch)):
+                train_value.x[n, i] = np.array(epoch[i]["input"])
+                train_value.y[n, i] = np.array(epoch[i]["eval"])
             data.add_train_dataset(train_value)
 
-        values: list[dict] = trainDataFile["values"]["test"]
+        values:list[list[dict[str, list[float]]]] = trainDataFile["values"]["test"]
         for n, epoch in enumerate(values):
             test_value = Values()
-            for i, input, eval in enumerate(epoch.items()):
-                test_value.x[n, i] = np.array(input)
-                test_value.y[n, i] = np.array(eval)
+            for i in range(len(epoch)):
+                test_value.x[n, i] = np.array(epoch[i]["input"])
+                test_value.y[n, i] = np.array(epoch[i]["eval"])
             data.add_test_dataset(test_value)
 
         return data
-    return None
 
 
 def getRandom(min:float, max:float):
@@ -591,10 +641,17 @@ def run(do_config: DropOut = DropOut()):
                                                        train_data.train_config.lwCa["lr_end"],
                                                        train_data.train_config.lwCa["warmup_epoch"],
                                                        train_data.train_config.epoch_amount),
-                          reg_config=Regularization(RType.L2))
+                          reg_config=Regularization(RType.L2),
+                          optimizer=Adam(w_0_shape=network.weights[0].shape, b_0_shape=network.biases[0].shape),
+                          clipping=Clipping(c_type=CType.BY_GLOBAL_NORM)
+                          )
             eval_loss = validate(train_data.safe_test_datasets().x, train_data.safe_test_datasets().y, network)
             eval_losses.append(eval_loss)
             if len(eval_losses) > 1:
                 if eval_losses[i_epoch-1] < eval_losses[i_epoch]:
                     print(f"Early Stop to Prevent Overfitting!")
                     break
+
+
+if __name__ == "__main__":
+    run(do_config=DropOut(True, 0.33))

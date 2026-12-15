@@ -105,13 +105,13 @@ public:
 
     [[nodiscard]] unsigned int getElementCount() const;
 
-    [[nodiscard]] static Matrix multiply_kernel(const Matrix &a, const Matrix &b);
+    [[nodiscard]] static Matrix multiply_kernel(const Matrix &a, const Matrix &b, bool benchmark = false);
 
     template <OperationTypes OT>
     [[nodiscard]] static Matrix operation_kernel(const Matrix &a, const Matrix &b, OT ot);
 
     template<OperationTypes OT>
-    Matrix<T> operation_kernel(const Matrix &a, T rvalue, OT ot);
+    Matrix operation_kernel(const Matrix &a, T rvalue, OT ot);
 
     static T dot(const Matrix &a, const Matrix &b);
 
